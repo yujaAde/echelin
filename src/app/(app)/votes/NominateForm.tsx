@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/components/FormMessage";
 import { btnPrimary, btnSmall, btnSmallPrimary, inputClass, listBox } from "@/components/ui";
@@ -78,7 +79,15 @@ function SavedPicker({
   options: { id: string; name: string }[];
   onEmpty: () => void;
 }) {
-  const [state, formAction, pending] = useActionState<VoteFormState, FormData>(nominatePlace, {});
+  const router = useRouter();
+  const [state, formAction, pending] = useActionState<VoteFormState, FormData>(
+    async (prev, formData) => {
+      const result = await nominatePlace(prev, formData);
+      if (result.success) router.refresh(); // 후보 목록을 바로 갱신
+      return result;
+    },
+    {},
+  );
 
   if (options.length === 0) {
     return (
@@ -149,12 +158,14 @@ function PlaceSearch({
   // 방금 올린 곳은 서버 갱신 전에도 "후보에 있음"으로 보여 준다
   const [justNominated, setJustNominated] = useState<Set<string>>(new Set());
 
+  const router = useRouter();
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(
     async (prev, formData) => {
       const result = await nominateNewPlace(prev, formData);
       const id = formData.get("kakao_place_id");
       if (result.success && typeof id === "string") {
         setJustNominated((s) => new Set(s).add(id));
+        router.refresh(); // 후보 목록을 바로 갱신
       }
       return result;
     },

@@ -28,6 +28,7 @@ export function PlaceMap({
   const itemsRef = useRef<Map<string, SearchItem>>(new Map());
   const nearbyRequest = useRef(0);
   const idleTimer = useRef<number | null>(null);
+  const searchNearbyRef = useRef<() => void>(() => {});
   const keywordModeRef = useRef(false);
   const onSelectRef = useRef(onSelect);
 
@@ -82,10 +83,15 @@ export function PlaceMap({
       );
     };
 
-    k.event.addListener(map, "idle", () => {
+    searchNearbyRef.current = searchNearby;
+    const scheduleSearch = () => {
       if (idleTimer.current !== null) window.clearTimeout(idleTimer.current);
       idleTimer.current = window.setTimeout(searchNearby, 300);
-    });
+    };
+    // 드래그, 확대, setCenter 같은 코드 이동까지 모두 잡는다 (idle 만으로는 코드 이동을 놓칠 수 있다)
+    for (const type of ["idle", "center_changed", "zoom_changed"]) {
+      k.event.addListener(map, type, scheduleSearch);
+    }
 
     // 현재 위치로 이동 (권한이 없거나 실패하면 기본 위치 그대로)
     if (typeof navigator !== "undefined" && navigator.geolocation) {
@@ -93,6 +99,7 @@ export function PlaceMap({
         (pos) => {
           map.setCenter(new k.LatLng(pos.coords.latitude, pos.coords.longitude));
           setLocated("ok");
+          scheduleSearch();
         },
         () => setLocated("denied"),
         { timeout: 5000, maximumAge: 60_000 },
@@ -157,16 +164,28 @@ export function PlaceMap({
   return (
     <div className="space-y-1.5">
       <div ref={mapEl} className="h-64 w-full overflow-hidden rounded-card border border-line bg-surface-muted sm:h-80" />
-      <p className="text-xs text-ink-faint">
-        {keywordMode
-          ? "검색한 곳이 핀으로 보여요. 핀을 누르면 아래에 고른 가게가 나와요."
-          : loadingNearby
-            ? "주변 음식점을 찾는 중..."
-            : nearby.length === 0
-              ? "이 범위에는 음식점이 없어요. 지도를 옮기거나 확대해 보세요."
-              : `보이는 범위의 음식점 ${nearby.length}곳${nearby.length >= 45 ? " (더 있어요. 확대하면 더 정확해요)" : ""}. 핀을 눌러 고르세요.`}
-        {located === "denied" && !keywordMode && " 위치 권한이 없어 서울시청 근처부터 보여 줘요."}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-xs text-ink-faint">
+          {keywordMode
+            ? "검색한 곳이 핀으로 보여요. 핀을 누르면 아래에 고른 가게가 나와요."
+            : loadingNearby
+              ? "주변 음식점을 찾는 중..."
+              : nearby.length === 0
+                ? "이 범위에는 음식점이 없어요. 지도를 옮기거나 확대해 보세요."
+                : `보이는 범위의 음식점 ${nearby.length}곳${nearby.length >= 45 ? " (더 있어요. 확대하면 더 정확해요)" : ""}. 핀을 눌러 고르세요.`}
+          {located === "denied" && !keywordMode && " 위치 권한이 없어 서울시청 근처부터 보여 줘요."}
+        </p>
+        {!keywordMode && (
+          <button
+            type="button"
+            onClick={() => searchNearbyRef.current()}
+            disabled={loadingNearby}
+            className="text-xs text-brand hover:underline disabled:opacity-50"
+          >
+            이 범위에서 다시 찾기
+          </button>
+        )}
+      </div>
     </div>
   );
 }
