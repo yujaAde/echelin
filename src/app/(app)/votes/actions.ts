@@ -156,6 +156,97 @@ export async function nominatePlace(
   return { success: `${restaurant.name}을(를) 후보에 올렸어요.` };
 }
 
+// 카카오 검색 결과를 저장한 맛집에 넣고 곧바로 이번 달 후보로 올린다.
+// 맛집 지도를 거치지 않아도 되도록 투표 페이지에서 바로 쓴다.
+export async function nominateNewPlace(
+  _prev: VoteFormState,
+  formData: FormData,
+): Promise<VoteFormState> {
+  const { user } = await requireApproved();
+
+  const month = text(formData, "month");
+  if (!isMonthString(month)) return { error: "잘못된 월입니다." };
+
+  const name = text(formData, "name");
+  const address = text(formData, "address");
+  const kakaoPlaceId = text(formData, "kakao_place_id");
+  const lat = Number(text(formData, "lat"));
+  const lng = Number(text(formData, "lng"));
+  if (name.length < 1 || name.length > 100) return { error: "가게 이름이 올바르지 않습니다." };
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return { error: "좌표가 올바르지 않습니다." };
+  }
+  if (kakaoPlaceId.length < 1 || kakaoPlaceId.length > 50 || address.length > 200) {
+    return { error: "장소 정보가 올바르지 않습니다." };
+  }
+
+  const supabase = await createClient();
+  const phase = await currentPhase(supabase, month);
+  if (phase === "date") return { error: "날짜 투표가 끝난 뒤에 추천할 수 있어요." };
+  if (phase === "ended") return { error: "지난 달에는 추천할 수 없어요." };
+
+  // 이미 저장된 곳이면 그 맛집을 그대로 후보로 올린다
+  const { data: existing, error: findError } = await supabase
+    .from("restaurants")
+    .select("id, name")
+    .eq("kakao_place_id", kakaoPlaceId)
+    .maybeSingle();
+  if (findError) return { error: `맛집을 확인하지 못했습니다. (${findError.message})` };
+
+  let restaurant = existing;
+  let created = false;
+  if (!restaurant) {
+    const { data: inserted, error: insertError } = await supabase
+      .from("restaurants")
+      .insert({
+        name,
+        address: address || null,
+        lat,
+        lng,
+        kakao_place_id: kakaoPlaceId,
+        memo: null,
+        created_by: user.id,
+      })
+      .select("id, name")
+      .single();
+    if (insertError) {
+      if (insertError.code === "23505") {
+        // 다른 회원이 방금 저장한 경우: 다시 찾아서 쓴다
+        const { data: again } = await supabase
+          .from("restaurants")
+          .select("id, name")
+          .eq("kakao_place_id", kakaoPlaceId)
+          .maybeSingle();
+        restaurant = again;
+      } else {
+        return { error: `맛집을 저장하지 못했습니다. (${insertError.message})` };
+      }
+    } else {
+      restaurant = inserted;
+      created = true;
+    }
+  }
+  if (!restaurant) return { error: "맛집을 저장하지 못했습니다. 다시 시도해 주세요." };
+
+  const { error } = await supabase
+    .from("place_nominations")
+    .insert({ month, restaurant_id: restaurant.id, nominated_by: user.id });
+  if (error) {
+    if (error.code === "23505") {
+      refresh();
+      return { error: `${restaurant.name}은(는) 이미 후보에 있어요.` };
+    }
+    return { error: `추천하지 못했습니다. (${error.message})` };
+  }
+
+  refresh();
+  return {
+    success: created
+      ? `${restaurant.name}을(를) 저장하고 후보에 올렸어요.`
+      : `${restaurant.name}을(를) 후보에 올렸어요.`,
+  };
+}
+
 export async function removeNomination(formData: FormData): Promise<Result> {
   const { user, profile } = await requireApproved();
 

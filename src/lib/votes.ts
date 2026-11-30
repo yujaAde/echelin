@@ -104,6 +104,8 @@ export type VoteSummary = {
   placeParticipantCount: number;
   myPlaceVotes: string[]; // restaurant id
   nominatable: { id: string; name: string }[]; // 아직 후보에 없는 저장된 맛집
+  savedKakaoIds: string[]; // 저장한 맛집의 카카오 장소 id (새 맛집 검색에서 "이미 저장됨" 표시용)
+  nominatedKakaoIds: string[]; // 이미 후보에 오른 맛집의 카카오 장소 id
 };
 
 // 한 달치 진행 현황. 투표 페이지와 홈 화면이 함께 쓴다.
@@ -130,7 +132,7 @@ export async function loadVoteSummary(
         .eq("month", month)
         .order("created_at"),
       supabase.from("place_votes").select("user_id, restaurant_id").eq("month", month),
-      supabase.from("restaurants").select("id, name, address").order("name"),
+      supabase.from("restaurants").select("id, name, address, kakao_place_id").order("name"),
     ]);
 
   const error =
@@ -225,6 +227,11 @@ export async function loadVoteSummary(
       nominatable: restaurants
         .filter((r) => !nominatedIds.has(r.id))
         .map((r) => ({ id: r.id, name: r.name })),
+      savedKakaoIds: restaurants.map((r) => r.kakao_place_id).filter((id): id is string => !!id),
+      nominatedKakaoIds: restaurants
+        .filter((r) => nominatedIds.has(r.id))
+        .map((r) => r.kakao_place_id)
+        .filter((id): id is string => !!id),
     },
   };
 }

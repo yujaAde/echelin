@@ -258,7 +258,18 @@ function PlaceSection({
   currentUserId: string;
   isAdmin: boolean;
 }) {
-  const { round, places, placeTopCount, placeParticipantCount, members, myPlaceVotes, nominatable, month } = s;
+  const {
+    round,
+    places,
+    placeTopCount,
+    placeParticipantCount,
+    members,
+    myPlaceVotes,
+    nominatable,
+    savedKakaoIds,
+    nominatedKakaoIds,
+    month,
+  } = s;
   const voting = round.phase === "place";
   const locked = round.phase === "ended";
 
@@ -276,8 +287,8 @@ function PlaceSection({
         {locked
           ? "이번 달 후보와 결과예요."
           : voting
-            ? "가고 싶은 곳을 3곳까지 고르세요. 후보에 없는 곳은 아래에서 추천하면 바로 추가돼요."
-            : "저장한 맛집 중에서 이번 달 후보를 올려 주세요. 투표는 추천 기간이 끝나면 시작돼요."}
+            ? "가고 싶은 곳을 3곳까지 고르세요. 후보에 없는 곳은 아래에서 올리면 바로 추가돼요."
+            : "이번 달 가고 싶은 곳을 후보로 올려 주세요. 저장한 맛집에서 고르거나 새로 찾아서 바로 올릴 수 있어요. 투표는 추천 기간이 끝나면 시작돼요."}
       </p>
       <PlaceVoteForm
         month={month}
@@ -289,7 +300,14 @@ function PlaceSection({
         voting={voting}
         locked={locked}
       />
-      {!locked && <NominateForm month={month} options={nominatable} />}
+      {!locked && (
+        <NominateForm
+          month={month}
+          options={nominatable}
+          savedKakaoIds={savedKakaoIds}
+          nominatedKakaoIds={nominatedKakaoIds}
+        />
+      )}
     </section>
   );
 }
