@@ -211,20 +211,21 @@ function DateTallySection({ s, open }: { s: VoteSummary; open?: boolean }) {
                   className={`absolute inset-y-0 left-0 ${isTop ? "bg-accent-soft" : "bg-surface-muted"}`}
                   style={{ width: `${Math.round(ratio * 100)}%` }}
                 />
-                <div className="relative flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                <div className="relative flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-4">
                   <div className="flex w-44 shrink-0 items-center gap-2">
                     <span className="font-semibold text-ink">{formatDateKo(t.date)}</span>
                     {t.holidayName && <span className="text-xs text-danger">{t.holidayName}</span>}
                   </div>
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     <span
-                      className={`inline-block min-w-9 rounded-md px-2 py-0.5 text-center text-xs font-bold ${
+                      className={`inline-block min-w-9 shrink-0 rounded-md px-2 py-0.5 text-center text-xs font-bold ${
                         isTop ? "bg-accent text-on-accent" : "bg-surface-muted text-ink"
                       }`}
                     >
                       {t.voters.length}명
                     </span>
-                    <span className="truncate text-ink-soft">
+                    {/* 이름은 줄여 쓰지 않고 줄바꿈해서 전부 보여 준다 */}
+                    <span className="min-w-0 break-keep leading-relaxed text-ink-soft">
                       {t.voters.length > 0 ? t.voters.join(", ") : "아직 없음"}
                     </span>
                   </div>

@@ -9,6 +9,7 @@ export type Profile = {
   avatar_url: string | null;
   role: ProfileRole;
   approved: boolean;
+  vote_exempt: boolean; // 투표 참여 대상에서 제외 (테스트 계정 등)
   created_at: string;
 };
 
@@ -108,6 +109,7 @@ export type Database = {
           avatar_url?: string | null;
           role?: ProfileRole;
           approved?: boolean;
+          vote_exempt?: boolean;
           created_at?: string;
         };
         Update: {
@@ -266,6 +268,10 @@ export type Database = {
       close_date_vote_if_complete: {
         Args: { target_month: string };
         Returns: boolean;
+      };
+      set_profile_vote_exempt: {
+        Args: { target_id: string; value: boolean };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

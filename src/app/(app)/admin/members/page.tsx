@@ -9,6 +9,7 @@ import type { Profile } from "@/types/database";
 import { deleteMember } from "./actions";
 import { ApproveButton } from "./ApproveButton";
 import { ResetPasswordButton } from "./ResetPasswordButton";
+import { VoteExemptButton } from "./VoteExemptButton";
 
 export const metadata = { title: "회원 관리 | E슐랭" };
 
@@ -113,6 +114,11 @@ function MemberList({
                       운영진
                     </span>
                   )}
+                  {p.vote_exempt && (
+                    <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-xs font-medium text-ink-soft">
+                      투표 제외
+                    </span>
+                  )}
                 </p>
                 <p className="flex flex-wrap gap-x-3 text-xs text-ink-faint">
                   <span className="text-ink-soft">{loginIds.get(p.id) ?? "(알 수 없음)"}</span>
@@ -120,10 +126,14 @@ function MemberList({
                 </p>
               </div>
               {p.id === currentUserId ? (
-                <span className="text-xs text-ink-faint">나</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-ink-faint">나</span>
+                  <VoteExemptButton id={p.id} exempt={p.vote_exempt} />
+                </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <ApproveButton id={p.id} approved={p.approved} />
+                  {p.approved && <VoteExemptButton id={p.id} exempt={p.vote_exempt} />}
                   <ResetPasswordButton id={p.id} nickname={p.nickname} />
                   {p.role !== "admin" && (
                     <ConfirmButton

@@ -122,7 +122,7 @@ export async function loadVoteSummary(
         .lt("date", `${addMonths(month, 1)}-01`),
       supabase.from("votes").select("user_id, date").eq("month", month),
       supabase.from("vote_absences").select("user_id").eq("month", month),
-      supabase.from("profiles").select("id, nickname").eq("approved", true).order("nickname"),
+      supabase.from("profiles").select("id, nickname, vote_exempt").eq("approved", true).order("nickname"),
       supabase.from("vote_rounds").select("*").eq("month", month).maybeSingle(),
       supabase
         .from("place_nominations")
@@ -147,8 +147,12 @@ export async function loadVoteSummary(
   const holidays = new Map((holidayRes.data ?? []).map((h) => [h.date, h.name]));
   const candidates = candidateDates(month, holidays);
   const votes = voteRes.data ?? [];
-  const members = memberRes.data ?? [];
-  const nicknameOf = new Map(members.map((m) => [m.id, m.nickname]));
+  // 닉네임은 승인 회원 전체에서 찾고, 참여 대상(분모·미응답 명단)은 투표 제외 회원을 뺀다
+  const approvedAll = memberRes.data ?? [];
+  const nicknameOf = new Map(approvedAll.map((m) => [m.id, m.nickname]));
+  const members = approvedAll
+    .filter((m) => !m.vote_exempt)
+    .map((m) => ({ id: m.id, nickname: m.nickname }));
   const nameOf = (id: string | null) =>
     id === null ? "(탈퇴한 회원)" : (nicknameOf.get(id) ?? "(알 수 없음)");
 
@@ -166,7 +170,10 @@ export async function loadVoteSummary(
   const topCount = tally[0]?.voters.length ?? 0;
   const leaders = topCount > 0 ? tally.filter((t) => t.voters.length === topCount) : [];
 
-  const votedIds = new Set([...votes.map((v) => v.user_id), ...absentIds]);
+  const memberIds = new Set(members.map((m) => m.id));
+  const votedIds = new Set(
+    [...votes.map((v) => v.user_id), ...absentIds].filter((id) => memberIds.has(id)),
+  );
 
   // 맛집 추천·투표
   const restaurants = restaurantRes.data ?? [];
@@ -211,7 +218,9 @@ export async function loadVoteSummary(
       myAbsent: absentIds.has(userId),
       places,
       placeTopCount: places[0]?.voters.length ?? 0,
-      placeParticipantCount: new Set(placeVotes.map((v) => v.user_id)).size,
+      placeParticipantCount: new Set(
+        placeVotes.map((v) => v.user_id).filter((id) => memberIds.has(id)),
+      ).size,
       myPlaceVotes: placeVotes.filter((v) => v.user_id === userId).map((v) => v.restaurant_id),
       nominatable: restaurants
         .filter((r) => !nominatedIds.has(r.id))

@@ -40,6 +40,36 @@ export async function setApproved(
   return {};
 }
 
+// 투표 제외 여부 (테스트 계정 등). 제외된 회원은 전원 응답 판정·집계 분모·미응답 명단에서 빠진다.
+export async function setVoteExempt(
+  _prev: ApproveState,
+  formData: FormData,
+): Promise<ApproveState> {
+  await requireAdmin();
+
+  const targetId = formData.get("id");
+  const value = formData.get("value");
+  if (
+    typeof targetId !== "string" ||
+    !UUID_RE.test(targetId) ||
+    (value !== "true" && value !== "false")
+  ) {
+    return { error: "잘못된 요청입니다." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_profile_vote_exempt", {
+    target_id: targetId,
+    value: value === "true",
+  });
+  if (error) {
+    return { error: `변경하지 못했습니다. (${error.message})` };
+  }
+
+  refresh();
+  return {};
+}
+
 // 회원 삭제. auth.users 를 지우면 profiles, votes, vote_absences 가 cascade 로 사라지고
 // posts / comments / restaurants 는 작성자만 null 이 되어 남는다 (0006 마이그레이션).
 export async function deleteMember(formData: FormData): Promise<{ error?: string }> {
