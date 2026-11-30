@@ -12,7 +12,7 @@ import { RoundAdmin } from "./RoundAdmin";
 import { ShareButton } from "./ShareButton";
 import { VoteForm } from "./VoteForm";
 
-export const metadata = { title: "참석일 투표 | E슐랭" };
+export const metadata = { title: "투표 하기 | E슐랭" };
 
 export default function VotesPage(props: PageProps<"/votes">) {
   return (
@@ -152,30 +152,32 @@ function DateVoteSection({ s }: { s: VoteSummary }) {
   );
 }
 
-// 날짜 투표가 끝난 뒤 맨 위에 보여 주는 결과
+// 날짜 투표가 끝난 뒤 맨 위에 보여 주는 결과.
+// 맛집 추천이 첫 화면에 들어오도록 한두 줄로 줄이고, 집계는 접어 둔다.
 function DateResultSection({ s }: { s: VoteSummary }) {
   const { leaders, topCount, participantCount, members, round } = s;
   return (
-    <section className="space-y-3 rounded-card border border-line bg-surface p-5">
-      <p className="text-sm text-ink-soft">
-        날짜 투표 결과
-        {round.dateClosedAt && <> (마감 {formatDateTime(round.dateClosedAt)})</>}
-      </p>
-      {leaders.length === 0 ? (
-        <p className="font-display text-2xl text-ink">아무도 날짜를 고르지 않았어요</p>
-      ) : (
-        <>
-          <p className="font-display text-2xl leading-snug text-ink sm:text-3xl">
-            {leaders.map((l) => formatDateKo(l.date)).join(", ")}
-          </p>
-          <p className="text-sm text-ink-soft">
-            {topCount}명 참석 가능
-            {leaders.length > 1 && " (동률)"}. 승인 회원 {members.length}명 중 {participantCount}명이 답했어요.
-          </p>
-        </>
-      )}
-      <details className="text-sm">
-        <summary className="cursor-pointer text-ink-soft hover:text-ink">전체 집계 보기</summary>
+    <section className="rounded-card border border-line bg-surface px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-xs font-medium text-ink-soft">모임 날짜</span>
+        {leaders.length === 0 ? (
+          <span className="font-display text-xl text-ink">아직 정해지지 않았어요</span>
+        ) : (
+          <>
+            <span className="font-display text-xl leading-snug text-ink">
+              {leaders.map((l) => formatDateKo(l.date)).join(", ")}
+            </span>
+            <span className="text-sm text-ink-soft">
+              {topCount}명 가능{leaders.length > 1 && " (동률)"}
+            </span>
+          </>
+        )}
+      </div>
+      <details className="mt-1 text-sm">
+        <summary className="cursor-pointer text-xs text-ink-soft hover:text-ink">
+          전체 집계 보기 ({participantCount}/{members.length}명 답함
+          {round.dateClosedAt && <>, 마감 {formatDateTime(round.dateClosedAt)}</>})
+        </summary>
         <div className="pt-3">
           <DateTallySection s={s} />
         </div>
