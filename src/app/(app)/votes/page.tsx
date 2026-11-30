@@ -72,8 +72,8 @@ async function VotesBody({
         </>
       ) : (
         <>
-          <DateResultSection s={s} />
           <PlaceSection s={s} currentUserId={user.id} isAdmin={isAdmin} />
+          <DateResultSection s={s} />
         </>
       )}
     </div>
@@ -82,7 +82,8 @@ async function VotesBody({
 
 // 지금 어느 단계인지, 다음 단계는 언제인지
 function PhaseStrip({ s }: { s: VoteSummary }) {
-  const { round } = s;
+  const { round, leaders } = s;
+  const meetingDay = leaders.length > 0 ? leaders.map((l) => formatDateKo(l.date)).join(", ") : null;
   const steps: { key: typeof round.phase; label: string }[] = [
     { key: "date", label: "날짜 투표" },
     { key: "nominate", label: "맛집 추천" },
@@ -95,9 +96,9 @@ function PhaseStrip({ s }: { s: VoteSummary }) {
   if (round.phase === "date") {
     note = `마감 ${formatDateTime(round.dateDeadline)}. 모두 답하면 그 전에 마감돼요.`;
   } else if (round.phase === "nominate") {
-    note = `맛집 투표 시작 ${formatDateTime(round.placeOpensAt)}`;
+    note = `${meetingDay ? `${meetingDay} 모임. ` : ""}맛집 투표 시작 ${formatDateTime(round.placeOpensAt)}`;
   } else if (round.phase === "place") {
-    note = "추천은 계속 받아요. 추천하면 바로 후보에 들어갑니다.";
+    note = `${meetingDay ? `${meetingDay} 모임. ` : ""}추천은 계속 받아요. 추천하면 바로 후보에 들어갑니다.`;
   } else {
     note = "지난 모임이라 결과만 볼 수 있어요.";
   }
@@ -152,37 +153,26 @@ function DateVoteSection({ s }: { s: VoteSummary }) {
   );
 }
 
-// 날짜 투표가 끝난 뒤 맨 위에 보여 주는 결과.
-// 맛집 추천이 첫 화면에 들어오도록 한두 줄로 줄이고, 집계는 접어 둔다.
+// 날짜 투표 결과. 맛집 추천 아래에 접어 두고, 모임 날짜 자체는 위쪽 단계 안내문에 보여 준다.
 function DateResultSection({ s }: { s: VoteSummary }) {
   const { leaders, topCount, participantCount, members, round } = s;
   return (
-    <section className="rounded-card border border-line bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-xs font-medium text-ink-soft">모임 날짜</span>
-        {leaders.length === 0 ? (
-          <span className="font-display text-xl text-ink">아직 정해지지 않았어요</span>
-        ) : (
-          <>
-            <span className="font-display text-xl leading-snug text-ink">
-              {leaders.map((l) => formatDateKo(l.date)).join(", ")}
-            </span>
-            <span className="text-sm text-ink-soft">
-              {topCount}명 가능{leaders.length > 1 && " (동률)"}
-            </span>
-          </>
-        )}
+    <details className="rounded-card border border-line bg-surface px-4 py-3">
+      <summary className="cursor-pointer text-sm text-ink-soft hover:text-ink">
+        <span className="font-semibold text-ink">날짜 투표 결과</span>{" "}
+        {leaders.length === 0
+          ? "아무도 날짜를 고르지 않았어요"
+          : `${leaders.map((l) => formatDateKo(l.date)).join(", ")} ${topCount}명 가능${leaders.length > 1 ? " (동률)" : ""}`}
+        <span className="text-ink-faint">
+          {" "}
+          · {participantCount}/{members.length}명 답함
+          {round.dateClosedAt && <>, 마감 {formatDateTime(round.dateClosedAt)}</>}
+        </span>
+      </summary>
+      <div className="pt-3">
+        <DateTallySection s={s} />
       </div>
-      <details className="mt-1 text-sm">
-        <summary className="cursor-pointer text-xs text-ink-soft hover:text-ink">
-          전체 집계 보기 ({participantCount}/{members.length}명 답함
-          {round.dateClosedAt && <>, 마감 {formatDateTime(round.dateClosedAt)}</>})
-        </summary>
-        <div className="pt-3">
-          <DateTallySection s={s} />
-        </div>
-      </details>
-    </section>
+    </details>
   );
 }
 
@@ -275,41 +265,70 @@ function PlaceSection({
   const voting = round.phase === "place";
   const locked = round.phase === "ended";
 
+  const candidateList = (
+    <PlaceVoteForm
+      month={month}
+      places={places}
+      topCount={placeTopCount}
+      initialSelected={myPlaceVotes}
+      currentUserId={currentUserId}
+      isAdmin={isAdmin}
+      voting={voting}
+      locked={locked}
+    />
+  );
+  const nominate = !locked && (
+    <NominateForm
+      month={month}
+      options={nominatable}
+      savedKakaoIds={savedKakaoIds}
+      nominatedKakaoIds={nominatedKakaoIds}
+    />
+  );
+
+  if (locked) {
+    return (
+      <section className="space-y-4">
+        <h2 className={sectionTitle}>맛집 투표 결과</h2>
+        {candidateList}
+      </section>
+    );
+  }
+
+  if (!voting) {
+    // 추천 기간: 추천 폼이 주인공. 후보 목록은 그 아래 (없으면 생략)
+    return (
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2 className={sectionTitle}>맛집 추천</h2>
+          <p className="text-sm text-ink-soft">이번 달 가고 싶은 곳을 후보로 올려 주세요.</p>
+        </div>
+        {nominate}
+        {places.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-ink">올라온 후보 {places.length}곳</h3>
+            {candidateList}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  // 투표 기간: 투표가 주인공. 추천 폼은 그 아래
   return (
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className={sectionTitle}>{voting ? "어디 갈까요" : "맛집 추천"}</h2>
-        {voting && (
-          <span className="text-sm text-ink-soft">
-            {placeParticipantCount}명 투표 / 승인 회원 {members.length}명
-          </span>
-        )}
+        <h2 className={sectionTitle}>어디 갈까요</h2>
+        <span className="text-sm text-ink-soft">
+          {placeParticipantCount}명 투표 / 승인 회원 {members.length}명
+        </span>
       </div>
-      <p className="text-sm text-ink-soft">
-        {locked
-          ? "이번 달 후보와 결과예요."
-          : voting
-            ? "가고 싶은 곳을 3곳까지 고르세요. 후보에 없는 곳은 아래에서 올리면 바로 추가돼요."
-            : "이번 달 가고 싶은 곳을 후보로 올려 주세요. 저장한 맛집에서 고르거나 새로 찾아서 바로 올릴 수 있어요. 투표는 추천 기간이 끝나면 시작돼요."}
-      </p>
-      <PlaceVoteForm
-        month={month}
-        places={places}
-        topCount={placeTopCount}
-        initialSelected={myPlaceVotes}
-        currentUserId={currentUserId}
-        isAdmin={isAdmin}
-        voting={voting}
-        locked={locked}
-      />
-      {!locked && (
-        <NominateForm
-          month={month}
-          options={nominatable}
-          savedKakaoIds={savedKakaoIds}
-          nominatedKakaoIds={nominatedKakaoIds}
-        />
-      )}
+      <p className="text-sm text-ink-soft">가고 싶은 곳을 3곳까지 고르세요.</p>
+      {candidateList}
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-ink">후보 더 올리기</h3>
+        {nominate}
+      </div>
     </section>
   );
 }

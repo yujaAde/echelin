@@ -29,7 +29,7 @@ export function NominateForm({
     <div className="space-y-3 rounded-card border border-line bg-surface p-4">
       <div role="tablist" aria-label="추천 방법" className="flex gap-1 rounded-lg bg-surface-muted p-1 text-sm">
         <ModeTab active={mode === "saved"} onClick={() => setMode("saved")}>
-          저장한 맛집에서 고르기
+          저장한 맛집
         </ModeTab>
         <ModeTab active={mode === "search"} onClick={() => setMode("search")}>
           새 맛집 찾기
