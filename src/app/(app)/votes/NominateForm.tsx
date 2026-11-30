@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/components/FormMessage";
-import { btnPrimary, btnSmallPrimary, inputClass, listBox } from "@/components/ui";
+import { btnPrimary, btnSmall, btnSmallPrimary, inputClass, listBox } from "@/components/ui";
 import { loadKakaoMaps } from "@/lib/kakao";
 import { nominateNewPlace, nominatePlace, type VoteFormState } from "./actions";
+import { PlaceMap } from "./PlaceMap";
 
 type Mode = "saved" | "search";
 type SearchItem = kakao.maps.services.PlacesSearchResultItem;
@@ -127,7 +128,7 @@ function SavedPicker({
   );
 }
 
-// 카카오 장소 검색 → 결과에서 바로 저장 + 후보 등록
+// 카카오 장소 검색 또는 지도에서 고르기 → 바로 저장 + 후보 등록
 function PlaceSearch({
   month,
   savedKakaoIds,
@@ -143,6 +144,8 @@ function PlaceSearch({
   const [results, setResults] = useState<SearchItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState<string>();
+  const [mapOpen, setMapOpen] = useState(false);
+  const [selected, setSelected] = useState<SearchItem | null>(null);
   // 방금 올린 곳은 서버 갱신 전에도 "후보에 있음"으로 보여 준다
   const [justNominated, setJustNominated] = useState<Set<string>>(new Set());
 
@@ -181,6 +184,7 @@ function PlaceSearch({
     if (!keyword || !ready) return;
     setSearching(true);
     setSearchMessage(undefined);
+    setSelected(null);
     const places = new window.kakao.maps.services.Places();
     places.keywordSearch(
       keyword,
@@ -201,6 +205,35 @@ function PlaceSearch({
     );
   }
 
+  function clearResults() {
+    setResults([]);
+    setQuery("");
+    setSearchMessage(undefined);
+    setSelected(null);
+  }
+
+  // 결과 한 줄 오른쪽에 붙는 상태/버튼
+  function nominateControl(item: SearchItem, address: string) {
+    if (nominated.has(item.id)) {
+      return <span className="shrink-0 pt-1 text-xs text-ink-faint">후보에 있음</span>;
+    }
+    return (
+      <form action={formAction} className="shrink-0">
+        <input type="hidden" name="month" value={month} />
+        <input type="hidden" name="name" value={item.place_name} />
+        <input type="hidden" name="address" value={address} />
+        <input type="hidden" name="lat" value={item.y} />
+        <input type="hidden" name="lng" value={item.x} />
+        <input type="hidden" name="kakao_place_id" value={item.id} />
+        <button type="submit" disabled={pending} className={btnSmallPrimary}>
+          {pending ? "올리는 중..." : "후보로 올리기"}
+        </button>
+      </form>
+    );
+  }
+
+  const selectedAddress = selected ? selected.road_address_name || selected.address_name : "";
+
   return (
     <div className="space-y-3">
       <form onSubmit={search} className="flex gap-2">
@@ -217,39 +250,72 @@ function PlaceSearch({
           {searching ? "찾는 중..." : "검색"}
         </button>
       </form>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setMapOpen((v) => !v)}
+          disabled={!ready}
+          aria-expanded={mapOpen}
+          className={btnSmall}
+        >
+          {mapOpen ? "지도 닫기" : "지도에서 고르기"}
+        </button>
+        {results.length > 0 && (
+          <button type="button" onClick={clearResults} className="text-xs text-ink-soft hover:text-ink">
+            검색 결과 지우기
+          </button>
+        )}
+      </div>
+      {mapOpen && ready && (
+        <PlaceMap keywordItems={results} selectedId={selected?.id ?? null} onSelect={setSelected} />
+      )}
       <FormMessage error={loadError ?? state.error} success={state.success} />
       {searchMessage && <p className="text-sm text-ink-soft">{searchMessage}</p>}
+
+      {/* 지도에서 고른 가게 */}
+      {selected && (
+        <div className="flex items-start justify-between gap-3 rounded-card border border-accent bg-accent-soft px-4 py-3 text-sm">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-ink-soft">고른 가게</p>
+            <p className="font-semibold text-ink">{selected.place_name}</p>
+            <p className="flex flex-wrap gap-x-2 text-xs text-ink-faint">
+              <span>{selectedAddress}</span>
+              {selected.category_name && <span>{selected.category_name.split(" > ").pop()}</span>}
+              {saved.has(selected.id) && !nominated.has(selected.id) && (
+                <span className="text-ink-soft">저장한 맛집</span>
+              )}
+            </p>
+          </div>
+          {nominateControl(selected, selectedAddress)}
+        </div>
+      )}
+
       {results.length > 0 && (
         <ul className={listBox}>
           {results.map((item) => {
             const address = item.road_address_name || item.address_name;
-            const isNominated = nominated.has(item.id);
-            const isSaved = saved.has(item.id);
+            const isSelected = selected?.id === item.id;
             return (
-              <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1">
+              <li
+                key={item.id}
+                className={`flex items-start justify-between gap-3 px-4 py-3 text-sm ${isSelected ? "bg-accent-soft" : ""}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelected(item)}
+                  className="min-w-0 flex-1 text-left"
+                  title={mapOpen ? "지도에서 보기" : undefined}
+                >
                   <p className="font-semibold text-ink">{item.place_name}</p>
                   <p className="flex flex-wrap gap-x-2 text-xs text-ink-faint">
                     <span>{address}</span>
                     {item.category_name && <span>{item.category_name.split(" > ").pop()}</span>}
-                    {isSaved && !isNominated && <span className="text-ink-soft">저장한 맛집</span>}
+                    {saved.has(item.id) && !nominated.has(item.id) && (
+                      <span className="text-ink-soft">저장한 맛집</span>
+                    )}
                   </p>
-                </div>
-                {isNominated ? (
-                  <span className="shrink-0 pt-1 text-xs text-ink-faint">후보에 있음</span>
-                ) : (
-                  <form action={formAction} className="shrink-0">
-                    <input type="hidden" name="month" value={month} />
-                    <input type="hidden" name="name" value={item.place_name} />
-                    <input type="hidden" name="address" value={address} />
-                    <input type="hidden" name="lat" value={item.y} />
-                    <input type="hidden" name="lng" value={item.x} />
-                    <input type="hidden" name="kakao_place_id" value={item.id} />
-                    <button type="submit" disabled={pending} className={btnSmallPrimary}>
-                      {pending ? "올리는 중..." : "후보로 올리기"}
-                    </button>
-                  </form>
-                )}
+                </button>
+                {nominateControl(item, address)}
               </li>
             );
           })}

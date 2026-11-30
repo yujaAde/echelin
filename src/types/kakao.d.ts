@@ -13,6 +13,8 @@ declare namespace kakao.maps {
   class LatLngBounds {
     constructor();
     extend(latlng: LatLng): void;
+    getSouthWest(): LatLng;
+    getNorthEast(): LatLng;
   }
 
   interface MapOptions {
@@ -23,8 +25,10 @@ declare namespace kakao.maps {
   class Map {
     constructor(container: HTMLElement, options: MapOptions);
     setCenter(latlng: LatLng): void;
+    getCenter(): LatLng;
     panTo(latlng: LatLng): void;
     setBounds(bounds: LatLngBounds): void;
+    getBounds(): LatLngBounds;
     setLevel(level: number): void;
     getLevel(): number;
     relayout(): void;
@@ -83,6 +87,8 @@ declare namespace kakao.maps {
 
     interface Pagination {
       hasNextPage: boolean;
+      current: number;
+      totalCount: number;
       nextPage(): void;
     }
 
@@ -91,12 +97,26 @@ declare namespace kakao.maps {
       size?: number;
       location?: LatLng;
       radius?: number;
+      bounds?: LatLngBounds;
+      useMapBounds?: boolean;
     }
+
+    // 카테고리 그룹 코드 중 쓰는 것만
+    type CategoryGroupCode = "FD6" | "CE7";
 
     class Places {
       constructor(map?: Map);
       keywordSearch(
         keyword: string,
+        callback: (
+          result: PlacesSearchResultItem[],
+          status: string,
+          pagination: Pagination,
+        ) => void,
+        options?: PlacesSearchOptions,
+      ): void;
+      categorySearch(
+        code: CategoryGroupCode,
         callback: (
           result: PlacesSearchResultItem[],
           status: string,
