@@ -5,7 +5,15 @@ import { requireApproved } from "@/lib/auth";
 import { addMonths, formatDateKo, formatMonth, isMonthString, monthOf, todayKST } from "@/lib/calendar";
 import { formatDateTime } from "@/lib/posts";
 import { createClient } from "@/lib/supabase/server";
-import { leaderLabel, loadVoteSummary, PHASE_LABEL, SLOT_LABEL, SLOTS, type VoteSummary } from "@/lib/votes";
+import {
+  defaultVoteMonth,
+  leaderLabel,
+  loadVoteSummary,
+  PHASE_LABEL,
+  SLOT_LABEL,
+  SLOTS,
+  type VoteSummary,
+} from "@/lib/votes";
 import { NominateForm } from "./NominateForm";
 import { PlaceVoteForm } from "./PlaceVoteForm";
 import { RoundAdmin } from "./RoundAdmin";
@@ -30,11 +38,12 @@ async function VotesBody({
   const { user, profile } = await requireApproved();
   const { month: rawMonth } = await searchParams;
 
-  const currentMonth = monthOf(todayKST());
-  // 기본은 다음 달 (모임은 보통 다음 달 일정을 정한다)
-  const month = isMonthString(rawMonth) ? rawMonth : addMonths(currentMonth, 1);
-
+  const today = todayKST();
+  const currentMonth = monthOf(today);
   const supabase = await createClient();
+  // 기본은 진행 중인 달: 이번 달 모임이 아직 안 지났으면 이번 달, 아니면 다음 달
+  const month = isMonthString(rawMonth) ? rawMonth : await defaultVoteMonth(supabase, currentMonth, today);
+
   const summary = await loadVoteSummary(supabase, month, user.id, currentMonth);
   if ("error" in summary) {
     return <p className="text-sm text-danger">데이터를 불러오지 못했습니다. ({summary.error})</p>;

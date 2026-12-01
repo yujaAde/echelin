@@ -88,6 +88,31 @@ export async function loadRound(supabase: Client, month: string): Promise<VoteRo
 }
 
 // 날짜 한 줄의 집계. voters 는 시간대와 무관하게 그 날 가능한 사람(중복 없음)
+// 홈과 투표 페이지가 기본으로 보여 줄 달.
+//  - 이번 달 날짜 투표가 아직 열려 있으면 이번 달
+//  - 이번 달 모임 날짜(최다 득표일)가 아직 안 지났으면 이번 달 (맛집 추천·투표 진행 중)
+//  - 그 외(모임이 끝났거나 아무도 안 고른 경우)는 다음 달
+export async function defaultVoteMonth(supabase: Client, currentMonth: string, today: string): Promise<string> {
+  const [roundRes, voteRes] = await Promise.all([
+    supabase.from("vote_rounds").select("*").eq("month", currentMonth).maybeSingle(),
+    supabase.from("votes").select("date").eq("month", currentMonth),
+  ]);
+  const next = addMonths(currentMonth, 1);
+  if (computeRound(roundRes.data ?? null, currentMonth, currentMonth).phase === "date") return currentMonth;
+
+  const counts = new Map<string, number>();
+  for (const v of voteRes.data ?? []) counts.set(v.date, (counts.get(v.date) ?? 0) + 1);
+  let topDate: string | null = null;
+  let top = 0;
+  for (const [date, n] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
+    if (n > top) {
+      top = n;
+      topDate = date;
+    }
+  }
+  return topDate !== null && topDate >= today ? currentMonth : next;
+}
+
 export type TallyRow = CandidateDate & {
   voters: string[];
   lunch: string[];

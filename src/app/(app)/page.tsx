@@ -3,9 +3,9 @@ import Link from "next/link";
 import { InstallGuide } from "@/components/InstallGuide";
 import { btnPrimary, btnSecondary, listBox } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
-import { addMonths, formatMonth, monthOf, todayKST } from "@/lib/calendar";
+import { formatMonth, monthOf, todayKST } from "@/lib/calendar";
 import { createClient } from "@/lib/supabase/server";
-import { leaderLabel, loadVoteSummary, type VoteSummary } from "@/lib/votes";
+import { defaultVoteMonth, leaderLabel, loadVoteSummary, type VoteSummary } from "@/lib/votes";
 
 export default function HomePage() {
   return (
@@ -25,10 +25,11 @@ async function Home() {
   const { user, profile } = await requireApproved();
   const supabase = await createClient();
 
-  // 홈의 중심은 다음 모임 준비 현황이다
-  const currentMonth = monthOf(todayKST());
-  const nextMonth = addMonths(currentMonth, 1);
-  const summary = await loadVoteSummary(supabase, nextMonth, user.id, currentMonth);
+  // 홈의 중심은 진행 중인 모임 준비 현황이다 (이번 달 모임이 안 지났으면 이번 달, 아니면 다음 달)
+  const today = todayKST();
+  const currentMonth = monthOf(today);
+  const focusMonth = await defaultVoteMonth(supabase, currentMonth, today);
+  const summary = await loadVoteSummary(supabase, focusMonth, user.id, currentMonth);
 
   return (
     <div className="space-y-8">
