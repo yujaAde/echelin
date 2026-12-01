@@ -11,7 +11,15 @@ import {
   todayKST,
 } from "@/lib/calendar";
 import { createClient } from "@/lib/supabase/server";
-import { computeRound, kstInputToIso, loadRound, MAX_PLACE_VOTES, type Phase } from "@/lib/votes";
+import {
+  computeRound,
+  isSlot,
+  kstInputToIso,
+  loadRound,
+  MAX_PLACE_VOTES,
+  type Phase,
+  type Slot,
+} from "@/lib/votes";
 
 export type VoteFormState = {
   error?: string;
@@ -55,12 +63,16 @@ export async function saveVotes(
   }
 
   // 불참을 고르면 날짜 선택은 무시하고 그 달의 날짜 투표를 모두 지운다
+  // 선택값은 "YYYY-MM-DD:lunch" 꼴
   const absent = formData.get("absent") === "1";
-  const selected = absent
-    ? []
-    : formData
-        .getAll("dates")
-        .filter((d): d is string => isDateString(d) && monthOf(d) === month);
+  const selected: { date: string; slot: Slot }[] = [];
+  if (!absent) {
+    for (const raw of formData.getAll("votes")) {
+      if (typeof raw !== "string") continue;
+      const [date, slot] = raw.split(":");
+      if (isDateString(date) && monthOf(date) === month && isSlot(slot)) selected.push({ date, slot });
+    }
+  }
 
   // 후보일(토/일/공휴일)이 아닌 날짜는 버린다
   const { data: holidayRows, error: holidayError } = await supabase
@@ -73,7 +85,14 @@ export async function saveVotes(
   }
   const holidays = new Map(holidayRows.map((h) => [h.date, h.name]));
   const allowed = new Set(candidateDates(month, holidays).map((c) => c.date));
-  const dates = [...new Set(selected)].filter((d) => allowed.has(d));
+  const seen = new Set<string>();
+  const picks = selected.filter((v) => {
+    const key = `${v.date}:${v.slot}`;
+    if (!allowed.has(v.date) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const dayCount = new Set(picks.map((v) => v.date)).size;
 
   // 해당 월의 내 투표(날짜, 불참 표시)를 전부 지우고 다시 넣는다
   const [{ error: deleteVotesError }, { error: deleteAbsenceError }] = await Promise.all([
@@ -92,10 +111,10 @@ export async function saveVotes(
     if (insertError) {
       return { error: `저장에 실패했습니다. (${insertError.message})` };
     }
-  } else if (dates.length > 0) {
+  } else if (picks.length > 0) {
     const { error: insertError } = await supabase
       .from("votes")
-      .insert(dates.map((date) => ({ user_id: user.id, month, date })));
+      .insert(picks.map((v) => ({ user_id: user.id, month, date: v.date, slot: v.slot })));
     if (insertError) {
       return { error: `저장에 실패했습니다. (${insertError.message})` };
     }
@@ -109,9 +128,9 @@ export async function saveVotes(
   refresh();
   const saved = absent
     ? "이번 달은 불참으로 저장했습니다."
-    : dates.length === 0
+    : picks.length === 0
       ? "투표를 비웠습니다. 아직 투표하지 않은 것으로 표시됩니다. 참석이 어려우면 불참을 선택해 주세요."
-      : `${dates.length}일을 참석 가능일로 저장했습니다.`;
+      : `${dayCount}일 ${picks.length}개 시간대를 참석 가능으로 저장했습니다.`;
   return {
     success: closed ? `${saved} 모두 답해서 날짜 투표가 마감됐어요. 이제 맛집을 추천해 주세요.` : saved,
   };

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { InstallGuide } from "@/components/InstallGuide";
 import { btnPrimary, btnSecondary, listBox } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
-import { addMonths, formatDateKo, formatMonth, monthOf, todayKST } from "@/lib/calendar";
+import { addMonths, formatMonth, monthOf, todayKST } from "@/lib/calendar";
 import { createClient } from "@/lib/supabase/server";
-import { loadVoteSummary, type VoteSummary } from "@/lib/votes";
+import { leaderLabel, loadVoteSummary, type VoteSummary } from "@/lib/votes";
 
 export default function HomePage() {
   return (
@@ -67,14 +67,14 @@ async function Home() {
 }
 
 function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
-  const { month, round, leaders, tally, topCount, participantCount, members } = s;
+  const { month, round, leaders, ranking, topCount, participantCount, members } = s;
   const hasVoted = s.mySelected.length > 0 || s.myAbsent;
   const voteHref = `/votes?month=${month}`;
-  const dateLabel = leaders.map((l) => formatDateKo(l.date)).join(", ");
+  const dateLabel = leaders.map(leaderLabel).join(", ");
 
   // 1) 날짜 투표 중
   if (round.phase === "date") {
-    const top3 = tally.slice(0, 3).filter((t) => t.voters.length > 0);
+    const top3 = ranking.slice(0, 3);
     return (
       <div className="space-y-5">
         <div className="space-y-1">
@@ -84,7 +84,7 @@ function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
               ? "아직 아무도 투표하지 않았어요"
               : leaders.length === 1
                 ? `${dateLabel}이 가장 많아요`
-                : `${leaders.length}개 날짜가 동률이에요`}
+                : `${leaders.length}개가 동률이에요`}
           </h1>
           <p className="text-sm text-ink-soft">
             승인 회원 {members.length}명 중 {participantCount}명이 답했어요.
@@ -94,13 +94,13 @@ function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
           <ol className="flex flex-wrap gap-2">
             {top3.map((t) => (
               <li
-                key={t.date}
+                key={`${t.date}:${t.slot ?? ""}`}
                 className={`flex items-baseline gap-2 rounded-lg px-3 py-2 ${
-                  t.voters.length === topCount ? "bg-accent text-on-accent" : "bg-surface-muted text-ink"
+                  t.count === topCount ? "bg-accent text-on-accent" : "bg-surface-muted text-ink"
                 }`}
               >
-                <span className="text-sm font-semibold">{formatDateKo(t.date)}</span>
-                <span className="text-xs">{t.voters.length}명</span>
+                <span className="text-sm font-semibold">{leaderLabel(t)}</span>
+                <span className="text-xs">{t.count}명</span>
               </li>
             ))}
           </ol>

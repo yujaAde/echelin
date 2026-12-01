@@ -19,11 +19,14 @@ export type Holiday = {
   created_at: string;
 };
 
+export type VoteSlot = "lunch" | "dinner";
+
 export type Vote = {
   id: string;
   user_id: string;
   month: string; // YYYY-MM
   date: string; // YYYY-MM-DD
+  slot: VoteSlot | null; // null = 시간대 없이 넣은 옛 표
   created_at: string;
 };
 
@@ -131,6 +134,7 @@ export type Database = {
           user_id: string;
           month: string;
           date: string;
+          slot?: VoteSlot | null;
           created_at?: string;
         };
         Update: never;

@@ -1,10 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMonths, candidateDates, type CandidateDate } from "@/lib/calendar";
-import type { Database, VoteRound } from "@/types/database";
+import { addMonths, candidateDates, formatDateKo, type CandidateDate } from "@/lib/calendar";
+import type { Database, VoteRound, VoteSlot } from "@/types/database";
 
 type Client = SupabaseClient<Database>;
 
 export const MAX_PLACE_VOTES = 3;
+
+// 시간대. 날짜마다 점심/저녁을 따로 고른다.
+export type Slot = VoteSlot;
+export const SLOTS: Slot[] = ["lunch", "dinner"];
+export const SLOT_LABEL: Record<Slot, string> = { lunch: "점심", dinner: "저녁" };
+export function isSlot(value: unknown): value is Slot {
+  return value === "lunch" || value === "dinner";
+}
+
+// 투표 폼이 보내는 값: "YYYY-MM-DD:lunch"
+export function voteKey(date: string, slot: Slot): string {
+  return `${date}:${slot}`;
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -74,7 +87,25 @@ export async function loadRound(supabase: Client, month: string): Promise<VoteRo
   return data ?? null;
 }
 
-export type TallyRow = CandidateDate & { voters: string[] };
+// 날짜 한 줄의 집계. voters 는 시간대와 무관하게 그 날 가능한 사람(중복 없음)
+export type TallyRow = CandidateDate & {
+  voters: string[];
+  lunch: string[];
+  dinner: string[];
+  untimed: string[]; // 시간대 없이 넣은 옛 표
+};
+
+// 순위 한 줄: 날짜+시간대 (시간대 표가 하나도 없는 달은 날짜만)
+export type Leader = {
+  date: string;
+  slot: Slot | null;
+  count: number;
+  holidayName: string | null;
+};
+
+export function leaderLabel(l: { date: string; slot: Slot | null }): string {
+  return l.slot ? `${formatDateKo(l.date)} ${SLOT_LABEL[l.slot]}` : formatDateKo(l.date);
+}
 
 export type PlaceCandidate = {
   nominationId: string;
@@ -91,13 +122,15 @@ export type VoteSummary = {
   round: RoundState;
   candidates: CandidateDate[];
   tally: TallyRow[]; // 많이 고른 날짜 순
+  hasSlots: boolean; // 이 달에 시간대 표가 하나라도 있는가
+  ranking: Leader[]; // 날짜+시간대 순위 (표 있는 것만, 많은 순)
   topCount: number;
-  leaders: TallyRow[]; // 최다 득표 날짜들
+  leaders: Leader[]; // 최다 득표 (동률 모두)
   members: { id: string; nickname: string }[];
   participantCount: number; // 날짜를 고르거나 불참을 고른 회원 수
   absentees: { id: string; nickname: string }[];
   notVoted: { id: string; nickname: string }[];
-  mySelected: string[];
+  mySelected: { date: string; slot: Slot | null }[];
   myAbsent: boolean;
   places: PlaceCandidate[]; // 표 많은 순
   placeTopCount: number;
@@ -122,7 +155,7 @@ export async function loadVoteSummary(
         .select("date, name")
         .gte("date", `${month}-01`)
         .lt("date", `${addMonths(month, 1)}-01`),
-      supabase.from("votes").select("user_id, date").eq("month", month),
+      supabase.from("votes").select("user_id, date, slot").eq("month", month),
       supabase.from("vote_absences").select("user_id").eq("month", month),
       supabase.from("profiles").select("id, nickname, vote_exempt").eq("approved", true).order("nickname"),
       supabase.from("vote_rounds").select("*").eq("month", month).maybeSingle(),
@@ -160,17 +193,46 @@ export async function loadVoteSummary(
 
   const absentIds = new Set((absenceRes.data ?? []).map((a) => a.user_id));
 
-  const votersByDate = new Map<string, string[]>();
+  // 날짜별로 시간대 묶음을 만든다. 같은 사람이 점심·저녁 둘 다 고르면 voters 에는 한 번만 들어간다
+  type Bucket = { lunch: string[]; dinner: string[]; untimed: string[]; voterIds: Set<string> };
+  const byDate = new Map<string, Bucket>();
   for (const v of votes) {
-    const list = votersByDate.get(v.date) ?? [];
-    list.push(nameOf(v.user_id));
-    votersByDate.set(v.date, list);
+    const b = byDate.get(v.date) ?? { lunch: [], dinner: [], untimed: [], voterIds: new Set() };
+    const name = nameOf(v.user_id);
+    if (v.slot === "lunch") b.lunch.push(name);
+    else if (v.slot === "dinner") b.dinner.push(name);
+    else b.untimed.push(name);
+    b.voterIds.add(v.user_id);
+    byDate.set(v.date, b);
   }
-  const tally = candidates
-    .map((c) => ({ ...c, voters: (votersByDate.get(c.date) ?? []).sort() }))
+  const hasSlots = votes.some((v) => v.slot !== null);
+  const tally: TallyRow[] = candidates
+    .map((c) => {
+      const b = byDate.get(c.date);
+      const ids = b ? [...b.voterIds] : [];
+      return {
+        ...c,
+        voters: ids.map(nameOf).sort(),
+        lunch: (b?.lunch ?? []).slice().sort(),
+        dinner: (b?.dinner ?? []).slice().sort(),
+        untimed: (b?.untimed ?? []).slice().sort(),
+      };
+    })
     .sort((a, b) => b.voters.length - a.voters.length || a.date.localeCompare(b.date));
-  const topCount = tally[0]?.voters.length ?? 0;
-  const leaders = topCount > 0 ? tally.filter((t) => t.voters.length === topCount) : [];
+
+  // 순위: 시간대 표가 있으면 (날짜, 시간대) 묶음으로, 없으면 (옛 달) 날짜만으로
+  const ranking: Leader[] = hasSlots
+    ? tally
+        .flatMap((t) =>
+          SLOTS.map((slot) => ({ date: t.date, slot, count: t[slot].length, holidayName: t.holidayName })),
+        )
+        .filter((r) => r.count > 0)
+        .sort((a, b) => b.count - a.count || a.date.localeCompare(b.date) || SLOTS.indexOf(a.slot!) - SLOTS.indexOf(b.slot!))
+    : tally
+        .filter((t) => t.voters.length > 0)
+        .map((t) => ({ date: t.date, slot: null, count: t.voters.length, holidayName: t.holidayName }));
+  const topCount = ranking[0]?.count ?? 0;
+  const leaders = ranking.filter((r) => r.count === topCount);
 
   const memberIds = new Set(members.map((m) => m.id));
   const votedIds = new Set(
@@ -210,13 +272,15 @@ export async function loadVoteSummary(
       round: computeRound(roundRes.data ?? null, month, currentMonth),
       candidates,
       tally,
+      hasSlots,
+      ranking,
       topCount,
       leaders,
       members,
       participantCount: votedIds.size,
       absentees: members.filter((m) => absentIds.has(m.id)),
       notVoted: members.filter((m) => !votedIds.has(m.id)),
-      mySelected: votes.filter((v) => v.user_id === userId).map((v) => v.date),
+      mySelected: votes.filter((v) => v.user_id === userId).map((v) => ({ date: v.date, slot: v.slot })),
       myAbsent: absentIds.has(userId),
       places,
       placeTopCount: places[0]?.voters.length ?? 0,
