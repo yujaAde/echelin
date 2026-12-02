@@ -266,6 +266,76 @@ export async function nominateNewPlace(
   };
 }
 
+// 카카오맵에 없는 가게: 이름(과 선택 주소)만 적어서 저장하고 바로 후보로 올린다.
+// 좌표가 없어 맛집 지도에 핀은 안 찍히지만 추천·투표·후기 연결은 그대로 된다.
+export async function nominateManualPlace(
+  _prev: VoteFormState,
+  formData: FormData,
+): Promise<VoteFormState> {
+  const { user } = await requireApproved();
+
+  const month = text(formData, "month");
+  if (!isMonthString(month)) return { error: "잘못된 월입니다." };
+
+  const name = text(formData, "name").replace(/\s+/g, " ");
+  const address = text(formData, "address");
+  if (name.length < 1 || name.length > 100) return { error: "가게 이름을 1~100자로 적어 주세요." };
+  if (address.length > 200) return { error: "주소가 너무 깁니다." };
+
+  const supabase = await createClient();
+  const phase = await currentPhase(supabase, month);
+  if (phase === "date") return { error: "날짜 투표가 끝난 뒤에 추천할 수 있어요." };
+  if (phase === "ended") return { error: "지난 달에는 추천할 수 없어요." };
+
+  // 같은 이름이 이미 저장돼 있으면 그 맛집을 그대로 후보로 올린다 (대소문자·공백 무시)
+  const { data: existing, error: findError } = await supabase
+    .from("restaurants")
+    .select("id, name")
+    .ilike("name", name)
+    .limit(1)
+    .maybeSingle();
+  if (findError) return { error: `맛집을 확인하지 못했습니다. (${findError.message})` };
+
+  let restaurant = existing;
+  let created = false;
+  if (!restaurant) {
+    const { data: inserted, error: insertError } = await supabase
+      .from("restaurants")
+      .insert({
+        name,
+        address: address || null,
+        lat: null,
+        lng: null,
+        kakao_place_id: null,
+        memo: null,
+        created_by: user.id,
+      })
+      .select("id, name")
+      .single();
+    if (insertError) return { error: `맛집을 저장하지 못했습니다. (${insertError.message})` };
+    restaurant = inserted;
+    created = true;
+  }
+
+  const { error } = await supabase
+    .from("place_nominations")
+    .insert({ month, restaurant_id: restaurant.id, nominated_by: user.id });
+  if (error) {
+    if (error.code === "23505") {
+      refresh();
+      return { error: `${restaurant.name}은(는) 이미 후보에 있어요.` };
+    }
+    return { error: `추천하지 못했습니다. (${error.message})` };
+  }
+
+  refresh();
+  return {
+    success: created
+      ? `${restaurant.name}을(를) 저장하고 후보에 올렸어요.`
+      : `${restaurant.name}을(를) 후보에 올렸어요.`,
+  };
+}
+
 export async function removeNomination(formData: FormData): Promise<Result> {
   const { user, profile } = await requireApproved();
 

@@ -6,7 +6,7 @@ import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/components/FormMessage";
 import { btnPrimary, btnSmall, btnSmallPrimary, inputClass, listBox } from "@/components/ui";
 import { loadKakaoMaps } from "@/lib/kakao";
-import { nominateNewPlace, nominatePlace, type VoteFormState } from "./actions";
+import { nominateManualPlace, nominateNewPlace, nominatePlace, type VoteFormState } from "./actions";
 import { PlaceMap } from "./PlaceMap";
 
 type Mode = "saved" | "search";
@@ -332,9 +332,68 @@ function PlaceSearch({
           })}
         </ul>
       )}
+      {/* key 로 검색어를 따라가게 한다: 검색이 빈손이면 그 이름이 미리 채워진다 */}
+      <ManualEntry key={query} month={month} suggestedName={query} open={!!searchMessage} />
       <p className="text-xs text-ink-faint">
         여기서 올린 곳은 맛집 지도의 저장한 맛집에도 함께 저장돼요.
       </p>
     </div>
+  );
+}
+
+// 카카오맵에 없는 가게: 이름만 적어서 올린다. 검색이 빈손이면 자동으로 펼친다.
+function ManualEntry({
+  month,
+  suggestedName,
+  open,
+}: {
+  month: string;
+  suggestedName: string;
+  open: boolean;
+}) {
+  const router = useRouter();
+  const [state, formAction, pending] = useActionState<VoteFormState, FormData>(
+    async (prev, formData) => {
+      const result = await nominateManualPlace(prev, formData);
+      if (result.success) router.refresh();
+      return result;
+    },
+    {},
+  );
+
+  return (
+    <details open={open} className="rounded-lg border border-dashed border-line px-3 py-2">
+      <summary className="cursor-pointer text-sm text-ink-soft hover:text-ink">
+        카카오맵에 없는 가게예요? 이름만 적어서 올리기
+      </summary>
+      <form action={formAction} className="mt-3 space-y-2">
+        <input type="hidden" name="month" value={month} />
+        <FormMessage error={state.error} success={state.success} />
+        <input
+          type="text"
+          name="name"
+          required
+          maxLength={100}
+          defaultValue={suggestedName}
+          placeholder="가게 이름"
+          aria-label="가게 이름"
+          className={inputClass}
+        />
+        <input
+          type="text"
+          name="address"
+          maxLength={200}
+          placeholder="주소나 위치 설명 (선택, 예: 판교역 2번 출구 앞)"
+          aria-label="주소"
+          className={inputClass}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={pending} className={`${btnPrimary} shrink-0`}>
+            {pending ? "올리는 중..." : "이 이름으로 올리기"}
+          </button>
+          <span className="text-xs text-ink-faint">지도에 핀은 안 찍히지만 추천과 투표는 똑같이 돼요.</span>
+        </div>
+      </form>
+    </details>
   );
 }
