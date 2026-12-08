@@ -328,7 +328,14 @@ function RestaurantRow({
           </p>
         </button>
         {/* 이름 버튼은 지도 이동용이라 링크는 버튼 밖에 둔다 */}
-        <MapLinks name={r.name} address={r.address} kakaoPlaceId={r.kakaoPlaceId} className="shrink-0 pt-0.5" />
+        <MapLinks
+          name={r.name}
+          address={r.address}
+          kakaoPlaceId={r.kakaoPlaceId}
+          lat={r.lat}
+          lng={r.lng}
+          className="shrink-0 pt-0.5"
+        />
         {canEdit && (
           <div className="flex shrink-0 gap-1">
             <button type="button" onClick={() => setEditing((v) => !v)} className={btnSmall}>

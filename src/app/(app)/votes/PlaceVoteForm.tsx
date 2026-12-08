@@ -63,7 +63,14 @@ export function PlaceVoteForm({
             {voting && p.voters.length > 0 && <span>{p.voters.join(", ")}</span>}
           </p>
           {/* 투표 중에는 label 안이지만, 링크는 체크박스를 건드리지 않고 새 탭으로 열린다 */}
-          <MapLinks name={p.name} address={p.address} kakaoPlaceId={p.kakaoPlaceId} className="mt-1" />
+          <MapLinks
+            name={p.name}
+            address={p.address}
+            kakaoPlaceId={p.kakaoPlaceId}
+            lat={p.lat}
+            lng={p.lng}
+            className="mt-1"
+          />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {voting && (

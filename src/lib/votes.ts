@@ -138,6 +138,8 @@ export type PlaceCandidate = {
   name: string;
   address: string | null;
   kakaoPlaceId: string | null; // 카카오로 찾은 가게만 있음 (상세 페이지 링크용)
+  lat: number | null; // 지도 링크용. 이름만 올린 가게는 null
+  lng: number | null;
   nominatedBy: string | null;
   nominatorName: string;
   voters: string[];
@@ -191,7 +193,7 @@ export async function loadVoteSummary(
         .eq("month", month)
         .order("created_at"),
       supabase.from("place_votes").select("user_id, restaurant_id").eq("month", month),
-      supabase.from("restaurants").select("id, name, address, kakao_place_id").order("name"),
+      supabase.from("restaurants").select("id, name, address, kakao_place_id, lat, lng").order("name"),
     ]);
 
   const error =
@@ -285,6 +287,8 @@ export async function loadVoteSummary(
         name: r?.name ?? "(삭제된 맛집)",
         address: r?.address ?? null,
         kakaoPlaceId: r?.kakao_place_id ?? null,
+        lat: r?.lat ?? null,
+        lng: r?.lng ?? null,
         nominatedBy: n.nominated_by,
         nominatorName: nameOf(n.nominated_by),
         voters: (votersByPlace.get(n.restaurant_id) ?? []).sort(),
