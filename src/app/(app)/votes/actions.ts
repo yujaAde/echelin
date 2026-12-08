@@ -10,6 +10,7 @@ import {
   monthOf,
   todayKST,
 } from "@/lib/calendar";
+import { isPushConfigured, sendPush } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import {
   computeRound,
@@ -516,4 +517,68 @@ export async function updateRoundSchedule(
   if (error) return { error: `저장하지 못했습니다. (${error.message})` };
   refresh();
   return { success: "일정을 저장했습니다." };
+}
+
+// ---------------------------------------------------------------------------
+// 운영진: 투표 알림(웹 푸시) 보내기
+// ---------------------------------------------------------------------------
+export async function sendVoteNotice(
+  _prev: VoteFormState,
+  formData: FormData,
+): Promise<VoteFormState> {
+  await requireAdmin();
+  const month = text(formData, "month");
+  if (!isMonthString(month)) return { error: "잘못된 월입니다." };
+  if (!isPushConfigured()) return { error: "웹 푸시 키(VAPID)가 설정되지 않아 보낼 수 없습니다." };
+
+  const title = text(formData, "title").replace(/\s+/g, " ").slice(0, 60);
+  const body = text(formData, "body").replace(/\s+/g, " ").slice(0, 200);
+  const onlyPending = formData.get("only_pending") === "1";
+  if (!title) return { error: "알림 제목을 적어 주세요." };
+
+  const supabase = await createClient();
+  const phase = await currentPhase(supabase, month);
+
+  // 대상: 투표 참여 대상 회원 (승인 + 투표 제외 아님)
+  const { data: members, error: memberError } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("approved", true)
+    .eq("vote_exempt", false);
+  if (memberError) return { error: `회원 목록을 읽지 못했습니다. (${memberError.message})` };
+  let targets = (members ?? []).map((m) => m.id);
+
+  // "아직 답하지 않은 회원에게만": 지금 단계의 투표에 답한 사람을 뺀다
+  if (onlyPending) {
+    const responded = new Set<string>();
+    if (phase === "date") {
+      const [{ data: votes }, { data: absences }] = await Promise.all([
+        supabase.from("votes").select("user_id").eq("month", month),
+        supabase.from("vote_absences").select("user_id").eq("month", month),
+      ]);
+      for (const v of votes ?? []) responded.add(v.user_id);
+      for (const a of absences ?? []) responded.add(a.user_id);
+    } else if (phase === "place") {
+      const { data: placeVotes } = await supabase.from("place_votes").select("user_id").eq("month", month);
+      for (const v of placeVotes ?? []) responded.add(v.user_id);
+    }
+    targets = targets.filter((id) => !responded.has(id));
+    if (targets.length === 0) return { error: "모두 답했어요. 보낼 사람이 없습니다." };
+  }
+
+  try {
+    const result = await sendPush(targets, {
+      title,
+      body,
+      url: `/votes?month=${month}`,
+      tag: `echelin-vote-${month}`,
+    });
+    if (result.members === 0) {
+      return { error: onlyPending ? "아직 답하지 않은 회원 중 알림을 켠 사람이 없어요." : "알림을 켠 회원이 없어요." };
+    }
+    const failed = result.failed > 0 ? ` 기기 ${result.failed}개는 실패했어요.` : "";
+    return { success: `회원 ${result.members}명의 기기 ${result.devices}개에 알림을 보냈어요.${failed}` };
+  } catch (e) {
+    return { error: `보내지 못했습니다. (${e instanceof Error ? e.message : String(e)})` };
+  }
 }

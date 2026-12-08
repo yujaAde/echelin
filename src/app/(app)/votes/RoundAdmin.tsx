@@ -4,11 +4,29 @@ import { useActionState } from "react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { FormMessage } from "@/components/FormMessage";
 import { btnSmall, btnSmallPrimary, inputClass, labelClass } from "@/components/ui";
+import { formatDateTime } from "@/lib/posts";
 import { isoToKstInput, type RoundState } from "@/lib/votes";
-import { closeDateVoteNow, openPlaceVoteNow, reopenDateVote, updateRoundSchedule, type VoteFormState } from "./actions";
+import {
+  closeDateVoteNow,
+  openPlaceVoteNow,
+  reopenDateVote,
+  sendVoteNotice,
+  updateRoundSchedule,
+  type VoteFormState,
+} from "./actions";
 
-// 운영진용 진행 조정. 접혀 있다가 열면 마감·재개·시작 버튼과 일정 입력이 나온다.
-export function RoundAdmin({ month, round }: { month: string; round: RoundState }) {
+// 운영진용 진행 조정. 접혀 있다가 열면 마감·재개·시작 버튼, 일정 입력, 알림 보내기가 나온다.
+export function RoundAdmin({
+  month,
+  monthLabel,
+  round,
+  pushSubscribers,
+}: {
+  month: string;
+  monthLabel: string;
+  round: RoundState;
+  pushSubscribers: number | null; // 알림을 켠 회원 수. null 이면 푸시 키가 없어 보낼 수 없다
+}) {
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(updateRoundSchedule, {});
 
   return (
@@ -86,7 +104,107 @@ export function RoundAdmin({ month, round }: { month: string; round: RoundState 
             {pending ? "저장 중..." : "일정 저장"}
           </button>
         </form>
+
+        <NoticeForm month={month} monthLabel={monthLabel} round={round} pushSubscribers={pushSubscribers} />
       </div>
     </details>
+  );
+}
+
+// 단계에 맞는 기본 문구. 운영진이 고쳐서 보낼 수 있다.
+function presetNotice(monthLabel: string, round: RoundState): { title: string; body: string } {
+  if (round.phase === "date") {
+    return {
+      title: `${monthLabel} 모임 날짜 투표 중이에요`,
+      body: `갈 수 있는 날의 점심·저녁을 골라 주세요. 마감 ${formatDateTime(round.dateDeadline)}`,
+    };
+  }
+  if (round.phase === "nominate") {
+    return {
+      title: `${monthLabel} 모임 맛집 추천 받는 중`,
+      body: `가고 싶은 맛집을 후보로 올려 주세요. 맛집 투표 시작 ${formatDateTime(round.placeOpensAt)}`,
+    };
+  }
+  return {
+    title: `${monthLabel} 모임 맛집 투표 시작!`,
+    body: "후보 중 가고 싶은 곳을 골라 주세요.",
+  };
+}
+
+// 알림을 켠 회원의 폰으로 푸시를 보낸다. 날짜/맛집 투표 중에는 "아직 답하지 않은 회원에게만"도 고를 수 있다.
+function NoticeForm({
+  month,
+  monthLabel,
+  round,
+  pushSubscribers,
+}: {
+  month: string;
+  monthLabel: string;
+  round: RoundState;
+  pushSubscribers: number | null;
+}) {
+  const [state, formAction, pending] = useActionState<VoteFormState, FormData>(sendVoteNotice, {});
+  const preset = presetNotice(monthLabel, round);
+  const canFilter = round.phase === "date" || round.phase === "place";
+
+  if (pushSubscribers === null) {
+    return (
+      <p className="text-xs text-ink-faint">
+        알림 보내기: 웹 푸시 키(VAPID)가 설정되지 않아 보낼 수 없어요.
+      </p>
+    );
+  }
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(e) => {
+        if (!window.confirm("알림을 켠 회원의 폰으로 지금 보낼까요?")) e.preventDefault();
+      }}
+      className="space-y-3 border-t border-line pt-4"
+    >
+      <input type="hidden" name="month" value={month} />
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-medium text-ink">알림 보내기</span>
+        <span className="text-xs text-ink-soft">알림을 켠 회원 {pushSubscribers}명</span>
+      </div>
+      <FormMessage error={state.error} success={state.success} />
+      <div className="space-y-1">
+        <label htmlFor="notice_title" className={labelClass}>제목</label>
+        <input
+          id="notice_title"
+          name="title"
+          key={`t-${round.phase}`}
+          defaultValue={preset.title}
+          maxLength={60}
+          required
+          className={inputClass}
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor="notice_body" className={labelClass}>내용</label>
+        <textarea
+          id="notice_body"
+          name="body"
+          key={`b-${round.phase}`}
+          defaultValue={preset.body}
+          maxLength={200}
+          rows={2}
+          className={inputClass}
+        />
+      </div>
+      {canFilter && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+          <input type="checkbox" name="only_pending" value="1" className="size-4 accent-brand" />
+          아직 답하지 않은 회원에게만
+        </label>
+      )}
+      <button type="submit" disabled={pending || pushSubscribers === 0} className={btnSmallPrimary}>
+        {pending ? "보내는 중..." : "알림 보내기"}
+      </button>
+      {pushSubscribers === 0 && (
+        <p className="text-xs text-ink-faint">아직 알림을 켠 회원이 없어요. 회원이 홈이나 투표 페이지에서 &quot;알림 받기&quot;를 누르면 보낼 수 있어요.</p>
+      )}
+    </form>
   );
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { NotifyCard } from "@/components/NotifyCard";
 import { btnSmall, listBox, pageTitle, sectionTitle } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { addMonths, formatDateKo, formatMonth, isMonthString, monthOf, todayKST } from "@/lib/calendar";
@@ -52,6 +53,13 @@ async function VotesBody({
   const { phase } = s.round;
   const isAdmin = profile.role === "admin";
 
+  // 운영진 알림 발송 안내용: 알림을 켠 회원 수 (VAPID 키가 없으면 null = 발송 불가)
+  let pushSubscribers: number | null = null;
+  if (isAdmin && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
+    const { data } = await supabase.from("push_subscriptions").select("user_id");
+    pushSubscribers = new Set((data ?? []).map((d) => d.user_id)).size;
+  }
+
   return (
     <div className="space-y-8">
       <header className="space-y-3">
@@ -71,7 +79,10 @@ async function VotesBody({
         </div>
         <PhaseStrip s={s} />
         {phase !== "ended" && <ShareButton month={month} monthLabel={formatMonth(month)} phase={phase} />}
-        {isAdmin && phase !== "ended" && <RoundAdmin month={month} round={s.round} />}
+        {phase !== "ended" && <NotifyCard compact />}
+        {isAdmin && phase !== "ended" && (
+          <RoundAdmin month={month} monthLabel={formatMonth(month)} round={s.round} pushSubscribers={pushSubscribers} />
+        )}
       </header>
 
       {phase === "date" ? (

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { InstallGuide } from "@/components/InstallGuide";
+import { NotifyCard } from "@/components/NotifyCard";
 import { btnPrimary, btnSecondary, listBox } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { formatMonth, monthOf, todayKST } from "@/lib/calendar";
@@ -42,6 +43,8 @@ async function Home() {
           <Hero nickname={profile.nickname} s={summary.data} />
         )}
       </section>
+
+      <NotifyCard />
 
       <nav aria-label="둘러보기">
         <ul className={listBox}>

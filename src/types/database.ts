@@ -74,6 +74,17 @@ export type Restaurant = {
   created_at: string;
 };
 
+// 웹 푸시 구독. 회원 기기(브라우저)마다 한 행.
+export type PushSubscriptionRow = {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  created_at: string;
+};
+
 export type Post = {
   id: string;
   author_id: string | null; // 탈퇴한 회원이면 null
@@ -167,6 +178,20 @@ export type Database = {
           nomination_days?: number;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: PushSubscriptionRow;
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: never;
         Relationships: [];
       };
       place_nominations: {
