@@ -137,6 +137,7 @@ export type PlaceCandidate = {
   restaurantId: string;
   name: string;
   address: string | null;
+  kakaoPlaceId: string | null; // 카카오로 찾은 가게만 있음 (상세 페이지 링크용)
   nominatedBy: string | null;
   nominatorName: string;
   voters: string[];
@@ -283,6 +284,7 @@ export async function loadVoteSummary(
         restaurantId: n.restaurant_id,
         name: r?.name ?? "(삭제된 맛집)",
         address: r?.address ?? null,
+        kakaoPlaceId: r?.kakao_place_id ?? null,
         nominatedBy: n.nominated_by,
         nominatorName: nameOf(n.nominated_by),
         voters: (votersByPlace.get(n.restaurant_id) ?? []).sort(),

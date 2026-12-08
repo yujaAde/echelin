@@ -3,6 +3,7 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { FormMessage } from "@/components/FormMessage";
+import { MapLinks } from "@/components/MapLinks";
 import { btnPrimary, btnSmall, btnSmallDanger, btnSmallPrimary, inputClass, listBox, sectionTitle } from "@/components/ui";
 import { escapeHtml, loadKakaoMaps } from "@/lib/kakao";
 import { addRestaurant, deleteRestaurant, updateRestaurantMemo, type RestaurantFormState } from "./actions";
@@ -326,6 +327,8 @@ function RestaurantRow({
             {r.postCount > 0 && <span>후기 {r.postCount}</span>}
           </p>
         </button>
+        {/* 이름 버튼은 지도 이동용이라 링크는 버튼 밖에 둔다 */}
+        <MapLinks name={r.name} address={r.address} kakaoPlaceId={r.kakaoPlaceId} className="shrink-0 pt-0.5" />
         {canEdit && (
           <div className="flex shrink-0 gap-1">
             <button type="button" onClick={() => setEditing((v) => !v)} className={btnSmall}>
