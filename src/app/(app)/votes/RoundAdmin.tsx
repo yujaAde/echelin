@@ -15,6 +15,9 @@ import {
   type VoteFormState,
 } from "./actions";
 
+// 투표 참여 대상 회원 중 알림을 켠 사람과 아직 안 켠 사람의 닉네임
+export type PushSubscribers = { on: string[]; off: string[] };
+
 // 운영진용 진행 조정. 접혀 있다가 열면 마감·재개·시작 버튼, 일정 입력, 알림 보내기가 나온다.
 export function RoundAdmin({
   month,
@@ -25,7 +28,7 @@ export function RoundAdmin({
   month: string;
   monthLabel: string;
   round: RoundState;
-  pushSubscribers: number | null; // 알림을 켠 회원 수. null 이면 푸시 키가 없어 보낼 수 없다
+  pushSubscribers: PushSubscribers | null; // null 이면 푸시 키가 없어 보낼 수 없다
 }) {
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(updateRoundSchedule, {});
 
@@ -141,9 +144,10 @@ function NoticeForm({
   month: string;
   monthLabel: string;
   round: RoundState;
-  pushSubscribers: number | null;
+  pushSubscribers: PushSubscribers | null;
 }) {
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(sendVoteNotice, {});
+  const subscriberCount = pushSubscribers?.on.length ?? 0;
   const preset = presetNotice(monthLabel, round);
   const canFilter = round.phase === "date" || round.phase === "place";
 
@@ -164,10 +168,23 @@ function NoticeForm({
       className="space-y-3 border-t border-line pt-4"
     >
       <input type="hidden" name="month" value={month} />
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-medium text-ink">알림 보내기</span>
-        <span className="text-xs text-ink-soft">알림을 켠 회원 {pushSubscribers}명</span>
-      </div>
+      <span className="block font-medium text-ink">알림 보내기</span>
+      {/* 누르면 켠 사람과 안 켠 사람 이름이 펼쳐진다 */}
+      <details className="rounded-lg bg-surface-muted px-3 py-2 text-xs">
+        <summary className="cursor-pointer text-ink-soft">
+          알림을 켠 회원 {subscriberCount}명 / 참여 대상 {subscriberCount + pushSubscribers.off.length}명
+        </summary>
+        <div className="mt-2 space-y-1 text-ink-soft">
+          <p className="break-keep">
+            <span className="font-semibold text-ink">켬</span>{" "}
+            {pushSubscribers.on.length > 0 ? pushSubscribers.on.join(", ") : "아직 없음"}
+          </p>
+          <p className="break-keep">
+            <span className="font-semibold text-ink">안 켬</span>{" "}
+            {pushSubscribers.off.length > 0 ? pushSubscribers.off.join(", ") : "없음"}
+          </p>
+        </div>
+      </details>
       <FormMessage error={state.error} success={state.success} />
       <div className="space-y-1">
         <label htmlFor="notice_title" className={labelClass}>제목</label>
@@ -199,10 +216,10 @@ function NoticeForm({
           아직 답하지 않은 회원에게만
         </label>
       )}
-      <button type="submit" disabled={pending || pushSubscribers === 0} className={btnSmallPrimary}>
+      <button type="submit" disabled={pending || subscriberCount === 0} className={btnSmallPrimary}>
         {pending ? "보내는 중..." : "알림 보내기"}
       </button>
-      {pushSubscribers === 0 && (
+      {subscriberCount === 0 && (
         <p className="text-xs text-ink-faint">아직 알림을 켠 회원이 없어요. 회원이 홈이나 투표 페이지에서 &quot;알림 받기&quot;를 누르면 보낼 수 있어요.</p>
       )}
     </form>

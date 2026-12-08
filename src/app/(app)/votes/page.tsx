@@ -17,7 +17,7 @@ import {
 } from "@/lib/votes";
 import { NominateForm } from "./NominateForm";
 import { PlaceVoteForm } from "./PlaceVoteForm";
-import { RoundAdmin } from "./RoundAdmin";
+import { RoundAdmin, type PushSubscribers } from "./RoundAdmin";
 import { ShareButton } from "./ShareButton";
 import { VoteForm } from "./VoteForm";
 
@@ -53,11 +53,15 @@ async function VotesBody({
   const { phase } = s.round;
   const isAdmin = profile.role === "admin";
 
-  // 운영진 알림 발송 안내용: 알림을 켠 회원 수 (VAPID 키가 없으면 null = 발송 불가)
-  let pushSubscribers: number | null = null;
+  // 운영진 알림 발송 안내용: 누가 알림을 켰고 누가 아직 안 켰는지 (VAPID 키가 없으면 null = 발송 불가)
+  let pushSubscribers: PushSubscribers | null = null;
   if (isAdmin && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
     const { data } = await supabase.from("push_subscriptions").select("user_id");
-    pushSubscribers = new Set((data ?? []).map((d) => d.user_id)).size;
+    const subscribed = new Set((data ?? []).map((d) => d.user_id));
+    pushSubscribers = {
+      on: s.members.filter((m) => subscribed.has(m.id)).map((m) => m.nickname),
+      off: s.members.filter((m) => !subscribed.has(m.id)).map((m) => m.nickname),
+    };
   }
 
   return (
