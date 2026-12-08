@@ -162,7 +162,9 @@ export type VoteSummary = {
   myAbsent: boolean;
   places: PlaceCandidate[]; // 표 많은 순
   placeTopCount: number;
-  placeParticipantCount: number;
+  placeParticipantCount: number; // 참석 가능 회원 중 맛집 투표를 한 수
+  placeEligible: { id: string; nickname: string }[]; // 맛집 투표 대상: 정해진 날짜에 올 수 있는 회원
+  placeNotVoted: { id: string; nickname: string }[]; // 대상 중 아직 맛집을 고르지 않은 회원
   myPlaceVotes: string[]; // restaurant id
   nominatable: { id: string; name: string }[]; // 아직 후보에 없는 저장된 맛집
   savedKakaoIds: string[]; // 저장한 맛집의 카카오 장소 id (새 맛집 검색에서 "이미 저장됨" 표시용)
@@ -267,6 +269,25 @@ export async function loadVoteSummary(
     [...votes.map((v) => v.user_id), ...absentIds].filter((id) => memberIds.has(id)),
   );
 
+  // 맛집 투표 대상: 불참이거나, 날짜를 골랐는데 정해진 날짜(동률이면 그중 하나)가 없는 사람은 뺀다.
+  // 날짜 투표에 답하지 않은 사람은 올지 모르니 대상에 남긴다.
+  const votesByUser = new Map<string, { date: string; slot: VoteSlot | null }[]>();
+  for (const v of votes) {
+    const list = votesByUser.get(v.user_id) ?? [];
+    list.push({ date: v.date, slot: v.slot });
+    votesByUser.set(v.user_id, list);
+  }
+  const canAttend = (id: string) => {
+    if (absentIds.has(id)) return false;
+    const mine = votesByUser.get(id);
+    if (!mine || mine.length === 0 || leaders.length === 0) return true;
+    return mine.some((v) =>
+      leaders.some((l) => l.date === v.date && (l.slot === null || v.slot === null || l.slot === v.slot)),
+    );
+  };
+  const placeEligible = members.filter((m) => canAttend(m.id));
+  const placeEligibleIds = new Set(placeEligible.map((m) => m.id));
+
   // 맛집 추천·투표
   const restaurants = restaurantRes.data ?? [];
   const restaurantOf = new Map(restaurants.map((r) => [r.id, r]));
@@ -296,6 +317,7 @@ export async function loadVoteSummary(
     })
     .sort((a, b) => b.voters.length - a.voters.length);
   const nominatedIds = new Set(nominations.map((n) => n.restaurant_id));
+  const placeVoterIds = new Set(placeVotes.map((v) => v.user_id).filter((id) => placeEligibleIds.has(id)));
 
   return {
     data: {
@@ -315,9 +337,9 @@ export async function loadVoteSummary(
       myAbsent: absentIds.has(userId),
       places,
       placeTopCount: places[0]?.voters.length ?? 0,
-      placeParticipantCount: new Set(
-        placeVotes.map((v) => v.user_id).filter((id) => memberIds.has(id)),
-      ).size,
+      placeParticipantCount: placeVoterIds.size,
+      placeEligible,
+      placeNotVoted: placeEligible.filter((m) => !placeVoterIds.has(m.id)),
       myPlaceVotes: placeVotes.filter((v) => v.user_id === userId).map((v) => v.restaurant_id),
       nominatable: restaurants
         .filter((r) => !nominatedIds.has(r.id))

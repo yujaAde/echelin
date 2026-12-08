@@ -299,7 +299,8 @@ function PlaceSection({
     places,
     placeTopCount,
     placeParticipantCount,
-    members,
+    placeEligible,
+    placeNotVoted,
     myPlaceVotes,
     nominatable,
     savedKakaoIds,
@@ -365,11 +366,18 @@ function PlaceSection({
       <div className="flex items-baseline justify-between gap-3">
         <h2 className={sectionTitle}>어디 갈까요</h2>
         <span className="text-sm text-ink-soft">
-          {placeParticipantCount}명 투표 / 승인 회원 {members.length}명
+          {placeParticipantCount}명 투표 / 참석 가능 {placeEligible.length}명
         </span>
       </div>
-      <p className="text-sm text-ink-soft">가고 싶은 곳을 3곳까지 고르세요.</p>
+      <p className="text-sm text-ink-soft">
+        가고 싶은 곳을 3곳까지 고르세요. 참석 가능은 불참이 아니고 정해진 날짜에 올 수 있다고 답한 회원이에요.
+      </p>
       {candidateList}
+      {placeNotVoted.length > 0 && (
+        <p className="text-sm text-ink-soft">
+          <span className="font-semibold text-ink">아직 고르지 않음</span> {placeNotVoted.map((m) => m.nickname).join(", ")}
+        </p>
+      )}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-ink">후보 더 올리기</h3>
         {nominate}

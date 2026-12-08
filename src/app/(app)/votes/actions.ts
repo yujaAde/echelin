@@ -18,6 +18,7 @@ import {
   isSlot,
   kstInputToIso,
   loadRound,
+  loadVoteSummary,
   MAX_PLACE_VOTES,
   type Phase,
   type Slot,
@@ -555,7 +556,7 @@ export async function sendVoteNotice(
   _prev: VoteFormState,
   formData: FormData,
 ): Promise<VoteFormState> {
-  await requireAdmin();
+  const { user } = await requireAdmin();
   const month = text(formData, "month");
   if (!isMonthString(month)) return { error: "잘못된 월입니다." };
   if (!isPushConfigured()) return { error: "웹 푸시 키(VAPID)가 설정되지 않아 보낼 수 없습니다." };
@@ -588,10 +589,12 @@ export async function sendVoteNotice(
       for (const v of votes ?? []) responded.add(v.user_id);
       for (const a of absences ?? []) responded.add(a.user_id);
     } else if (phase === "place") {
-      const { data: placeVotes } = await supabase.from("place_votes").select("user_id").eq("month", month);
-      for (const v of placeVotes ?? []) responded.add(v.user_id);
+      // 맛집 투표는 "참석 가능 회원 중 아직 안 고른 사람"만 (불참·그날 못 오는 사람은 제외)
+      const summary = await loadVoteSummary(supabase, month, user.id, monthOf(todayKST()));
+      if ("error" in summary) return { error: `투표 현황을 읽지 못했습니다. (${summary.error})` };
+      targets = summary.data.placeNotVoted.map((m) => m.id);
     }
-    targets = targets.filter((id) => !responded.has(id));
+    if (phase !== "place") targets = targets.filter((id) => !responded.has(id));
     if (targets.length === 0) return { error: "모두 답했어요. 보낼 사람이 없습니다." };
   }
 
