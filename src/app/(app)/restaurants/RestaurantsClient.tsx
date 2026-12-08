@@ -7,19 +7,7 @@ import { MapLinks } from "@/components/MapLinks";
 import { btnPrimary, btnSmall, btnSmallDanger, btnSmallPrimary, inputClass, listBox, sectionTitle } from "@/components/ui";
 import { escapeHtml, loadKakaoMaps } from "@/lib/kakao";
 import { addRestaurant, deleteRestaurant, updateRestaurantMemo, type RestaurantFormState } from "./actions";
-
-export type RestaurantView = {
-  id: string;
-  name: string;
-  address: string | null;
-  lat: number | null;
-  lng: number | null;
-  kakaoPlaceId: string | null;
-  memo: string | null;
-  createdBy: string | null; // 탈퇴한 회원이면 null
-  creatorName: string;
-  postCount: number;
-};
+import type { RestaurantView } from "./data";
 
 type SearchItem = kakao.maps.services.PlacesSearchResultItem;
 
