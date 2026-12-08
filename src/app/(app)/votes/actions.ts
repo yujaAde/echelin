@@ -10,6 +10,7 @@ import {
   monthOf,
   todayKST,
 } from "@/lib/calendar";
+import { searchNaverLocal, type NaverPlace } from "@/lib/naver";
 import { isPushConfigured, sendPush } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -268,7 +269,8 @@ export async function nominateNewPlace(
 }
 
 // 카카오맵에 없는 가게: 이름(과 선택 주소)만 적어서 저장하고 바로 후보로 올린다.
-// 좌표가 없어 맛집 지도에 핀은 안 찍히지만 추천·투표·후기 연결은 그대로 된다.
+// 네이버 검색 결과처럼 좌표가 같이 오면 저장해서 맛집 지도에 핀도 찍는다.
+// 좌표가 없으면 핀은 안 찍히지만 추천·투표·후기 연결은 그대로 된다.
 export async function nominateManualPlace(
   _prev: VoteFormState,
   formData: FormData,
@@ -282,6 +284,19 @@ export async function nominateManualPlace(
   const address = text(formData, "address");
   if (name.length < 1 || name.length > 100) return { error: "가게 이름을 1~100자로 적어 주세요." };
   if (address.length > 200) return { error: "주소가 너무 깁니다." };
+
+  // 좌표는 선택. 둘 다 있고 범위 안일 때만 저장한다
+  const latRaw = text(formData, "lat");
+  const lngRaw = text(formData, "lng");
+  let lat: number | null = null;
+  let lng: number | null = null;
+  if (latRaw || lngRaw) {
+    lat = Number(latRaw);
+    lng = Number(lngRaw);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return { error: "좌표가 올바르지 않습니다." };
+    }
+  }
 
   const supabase = await createClient();
   const phase = await currentPhase(supabase, month);
@@ -305,8 +320,8 @@ export async function nominateManualPlace(
       .insert({
         name,
         address: address || null,
-        lat: null,
-        lng: null,
+        lat,
+        lng,
         kakao_place_id: null,
         memo: null,
         created_by: user.id,
@@ -335,6 +350,20 @@ export async function nominateManualPlace(
       ? `${restaurant.name}을(를) 저장하고 후보에 올렸어요.`
       : `${restaurant.name}을(를) 후보에 올렸어요.`,
   };
+}
+
+// 네이버 지역 검색. 카카오맵에 없는 가게를 찾는 보조 수단. 결과는 최대 5개.
+export type NaverSearchResult = { items: NaverPlace[] } | { error: string };
+
+export async function searchNaverPlaces(rawQuery: string): Promise<NaverSearchResult> {
+  await requireApproved();
+  const query = typeof rawQuery === "string" ? rawQuery.replace(/\s+/g, " ").trim() : "";
+  if (query.length < 1 || query.length > 50) return { error: "검색어를 1~50자로 적어 주세요." };
+  try {
+    return { items: await searchNaverLocal(query) };
+  } catch (e) {
+    return { error: `네이버에서 찾지 못했어요. (${e instanceof Error ? e.message : String(e)})` };
+  }
 }
 
 export async function removeNomination(formData: FormData): Promise<Result> {

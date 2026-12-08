@@ -4,6 +4,7 @@ import { NotifyCard } from "@/components/NotifyCard";
 import { btnSmall, listBox, pageTitle, sectionTitle } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { addMonths, formatDateKo, formatMonth, isMonthString, monthOf, todayKST } from "@/lib/calendar";
+import { isNaverConfigured } from "@/lib/naver";
 import { formatDateTime } from "@/lib/posts";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -326,6 +327,7 @@ function PlaceSection({
       options={nominatable}
       savedKakaoIds={savedKakaoIds}
       nominatedKakaoIds={nominatedKakaoIds}
+      naverEnabled={isNaverConfigured()}
     />
   );
 

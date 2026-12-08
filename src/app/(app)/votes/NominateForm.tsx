@@ -6,7 +6,14 @@ import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/components/FormMessage";
 import { btnPrimary, btnSmall, btnSmallPrimary, inputClass, listBox } from "@/components/ui";
 import { loadKakaoMaps } from "@/lib/kakao";
-import { nominateManualPlace, nominateNewPlace, nominatePlace, type VoteFormState } from "./actions";
+import type { NaverPlace } from "@/lib/naver";
+import {
+  nominateManualPlace,
+  nominateNewPlace,
+  nominatePlace,
+  searchNaverPlaces,
+  type VoteFormState,
+} from "./actions";
 import { PlaceMap } from "./PlaceMap";
 
 type Mode = "saved" | "search";
@@ -18,11 +25,13 @@ export function NominateForm({
   options,
   savedKakaoIds,
   nominatedKakaoIds,
+  naverEnabled,
 }: {
   month: string;
   options: { id: string; name: string }[];
   savedKakaoIds: string[];
   nominatedKakaoIds: string[];
+  naverEnabled: boolean; // 네이버 검색 키가 서버에 있는가
 }) {
   // 저장한 맛집이 하나도 없으면 처음부터 찾기 모드로 연다
   const [mode, setMode] = useState<Mode>(options.length === 0 ? "search" : "saved");
@@ -40,7 +49,12 @@ export function NominateForm({
       {mode === "saved" ? (
         <SavedPicker month={month} options={options} onEmpty={() => setMode("search")} />
       ) : (
-        <PlaceSearch month={month} savedKakaoIds={savedKakaoIds} nominatedKakaoIds={nominatedKakaoIds} />
+        <PlaceSearch
+          month={month}
+          savedKakaoIds={savedKakaoIds}
+          nominatedKakaoIds={nominatedKakaoIds}
+          naverEnabled={naverEnabled}
+        />
       )}
     </div>
   );
@@ -142,10 +156,12 @@ function PlaceSearch({
   month,
   savedKakaoIds,
   nominatedKakaoIds,
+  naverEnabled,
 }: {
   month: string;
   savedKakaoIds: string[];
   nominatedKakaoIds: string[];
+  naverEnabled: boolean;
 }) {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -157,6 +173,10 @@ function PlaceSearch({
   const [selected, setSelected] = useState<SearchItem | null>(null);
   // 방금 올린 곳은 서버 갱신 전에도 "후보에 있음"으로 보여 준다
   const [justNominated, setJustNominated] = useState<Set<string>>(new Set());
+  // 네이버 검색 (null = 아직 안 찾음)
+  const [naverResults, setNaverResults] = useState<NaverPlace[] | null>(null);
+  const [naverSearching, setNaverSearching] = useState(false);
+  const [naverMessage, setNaverMessage] = useState<string>();
 
   const router = useRouter();
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(
@@ -196,6 +216,8 @@ function PlaceSearch({
     setSearching(true);
     setSearchMessage(undefined);
     setSelected(null);
+    setNaverResults(null);
+    setNaverMessage(undefined);
     const places = new window.kakao.maps.services.Places();
     places.keywordSearch(
       keyword,
@@ -221,6 +243,25 @@ function PlaceSearch({
     setQuery("");
     setSearchMessage(undefined);
     setSelected(null);
+    setNaverResults(null);
+    setNaverMessage(undefined);
+  }
+
+  // 카카오에 없을 때 네이버 지역 검색으로 한 번 더 찾는다 (서버 액션, 최대 5개)
+  async function searchNaver() {
+    const keyword = query.trim();
+    if (!keyword) return;
+    setNaverSearching(true);
+    setNaverMessage(undefined);
+    const result = await searchNaverPlaces(keyword);
+    setNaverSearching(false);
+    if ("error" in result) {
+      setNaverResults(null);
+      setNaverMessage(result.error);
+      return;
+    }
+    setNaverResults(result.items);
+    if (result.items.length === 0) setNaverMessage("네이버에서도 찾은 곳이 없어요. 아래에 이름만 적어서 올릴 수 있어요.");
   }
 
   // 결과 한 줄 오른쪽에 붙는 상태/버튼
@@ -332,11 +373,113 @@ function PlaceSearch({
           })}
         </ul>
       )}
+      {/* 카카오 검색을 한 번이라도 했으면 네이버로도 찾아볼 수 있다 */}
+      {naverEnabled && (results.length > 0 || searchMessage) && (
+        <NaverSearch
+          month={month}
+          results={naverResults}
+          searching={naverSearching}
+          message={naverMessage}
+          onSearch={searchNaver}
+          highlight={!!searchMessage}
+        />
+      )}
       {/* key 로 검색어를 따라가게 한다: 검색이 빈손이면 그 이름이 미리 채워진다 */}
-      <ManualEntry key={query} month={month} suggestedName={query} open={!!searchMessage} />
+      <ManualEntry
+        key={query}
+        month={month}
+        suggestedName={query}
+        open={!!searchMessage && (!naverEnabled || naverResults !== null)}
+      />
       <p className="text-xs text-ink-faint">
         여기서 올린 곳은 맛집 지도의 저장한 맛집에도 함께 저장돼요.
       </p>
+    </div>
+  );
+}
+
+// 네이버 지역 검색 결과. 고른 가게는 좌표와 함께 저장되어 지도에도 찍힌다 (카카오 ID 는 없음).
+function NaverSearch({
+  month,
+  results,
+  searching,
+  message,
+  onSearch,
+  highlight,
+}: {
+  month: string;
+  results: NaverPlace[] | null;
+  searching: boolean;
+  message?: string;
+  onSearch: () => void;
+  highlight: boolean; // 카카오가 빈손이면 버튼을 눈에 띄게
+}) {
+  const router = useRouter();
+  const [justNominated, setJustNominated] = useState<Set<string>>(new Set());
+  const [state, formAction, pending] = useActionState<VoteFormState, FormData>(
+    async (prev, formData) => {
+      const result = await nominateManualPlace(prev, formData);
+      if (result.success) {
+        setJustNominated((s) => new Set(s).add(`${formData.get("name")}|${formData.get("address")}`));
+        router.refresh();
+      }
+      return result;
+    },
+    {},
+  );
+
+  return (
+    <div className="space-y-2">
+      {results === null && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onSearch}
+            disabled={searching}
+            className={highlight ? btnSmallPrimary : btnSmall}
+          >
+            {searching ? "네이버에서 찾는 중..." : "네이버에서 찾기"}
+          </button>
+          <span className="text-xs text-ink-faint">카카오맵에 없는 가게는 네이버 지도에 있을 수 있어요.</span>
+        </div>
+      )}
+      {message && <p className="text-sm text-ink-soft">{message}</p>}
+      <FormMessage error={state.error} success={state.success} />
+      {results && results.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-ink-faint">네이버에서 찾은 곳 (최대 5개). 흔한 이름이면 동네를 붙여 검색해 보세요.</p>
+          <ul className={listBox}>
+            {results.map((item) => {
+              const key = `${item.name}|${item.address}`;
+              return (
+                <li key={key} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-ink">{item.name}</p>
+                    <p className="flex flex-wrap gap-x-2 text-xs text-ink-faint">
+                      <span>{item.address}</span>
+                      {item.category && <span>{item.category}</span>}
+                    </p>
+                  </div>
+                  {justNominated.has(key) ? (
+                    <span className="shrink-0 pt-1 text-xs text-ink-faint">후보에 있음</span>
+                  ) : (
+                    <form action={formAction} className="shrink-0">
+                      <input type="hidden" name="month" value={month} />
+                      <input type="hidden" name="name" value={item.name} />
+                      <input type="hidden" name="address" value={item.address} />
+                      <input type="hidden" name="lat" value={item.lat} />
+                      <input type="hidden" name="lng" value={item.lng} />
+                      <button type="submit" disabled={pending} className={btnSmallPrimary}>
+                        {pending ? "올리는 중..." : "후보로 올리기"}
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
