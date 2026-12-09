@@ -42,6 +42,8 @@ export type VoteRound = {
   date_deadline: string | null;
   date_closed_at: string | null;
   place_vote_opens_at: string | null;
+  place_deadline: string | null; // 맛집 투표 마감 예정. null: 기본값(모임 전날 23:59)
+  place_closed_at: string | null; // 운영진 수동 마감 시각
   nomination_days: number;
   updated_at: string;
 };
@@ -168,6 +170,8 @@ export type Database = {
           date_deadline?: string | null;
           date_closed_at?: string | null;
           place_vote_opens_at?: string | null;
+          place_deadline?: string | null;
+          place_closed_at?: string | null;
           nomination_days?: number;
           updated_at?: string;
         };
@@ -175,6 +179,8 @@ export type Database = {
           date_deadline?: string | null;
           date_closed_at?: string | null;
           place_vote_opens_at?: string | null;
+          place_deadline?: string | null;
+          place_closed_at?: string | null;
           nomination_days?: number;
           updated_at?: string;
         };

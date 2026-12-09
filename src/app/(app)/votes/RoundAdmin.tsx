@@ -8,8 +8,10 @@ import { formatDateTime } from "@/lib/posts";
 import { isoToKstInput, type RoundState } from "@/lib/votes";
 import {
   closeDateVoteNow,
+  closePlaceVoteNow,
   openPlaceVoteNow,
   reopenDateVote,
+  reopenPlaceVote,
   sendVoteNotice,
   updateRoundSchedule,
   type VoteFormState,
@@ -70,6 +72,28 @@ export function RoundAdmin({
               맛집 투표 지금 시작
             </ConfirmButton>
           )}
+          {round.phase === "place" && (
+            <ConfirmButton
+              action={closePlaceVoteNow}
+              hidden={{ month }}
+              message="맛집 투표를 지금 마감할까요? 더 이상 추천과 투표를 받지 않고 결과가 확정됩니다."
+              pendingLabel="마감 중..."
+              className={btnSmallPrimary}
+            >
+              맛집 투표 지금 마감
+            </ConfirmButton>
+          )}
+          {round.phase === "closed" && (
+            <ConfirmButton
+              action={reopenPlaceVote}
+              hidden={{ month }}
+              message="맛집 투표를 다시 열까요? 기한이 지났다면 3일 뒤로 늘어납니다."
+              pendingLabel="여는 중..."
+              className={btnSmall}
+            >
+              맛집 투표 다시 열기
+            </ConfirmButton>
+          )}
         </div>
 
         <form action={formAction} className="space-y-3">
@@ -102,6 +126,24 @@ export function RoundAdmin({
                 {round.hasCustomOpensAt ? "직접 정한 값" : `기본값: 날짜 마감 ${round.nominationDays}일 뒤`}. 그 전까지는 추천만 받아요.
               </p>
             </div>
+            <div className="space-y-1">
+              <label htmlFor="place_deadline" className={labelClass}>맛집 투표 마감</label>
+              <input
+                id="place_deadline"
+                name="place_deadline"
+                type="datetime-local"
+                defaultValue={round.placeDeadline ? isoToKstInput(round.placeDeadline) : ""}
+                className={inputClass}
+              />
+              <p className="text-xs text-ink-faint">
+                {round.hasCustomPlaceDeadline
+                  ? "직접 정한 값"
+                  : round.placeDeadline
+                    ? "기본값: 모임 전날 23:59"
+                    : "모임 날짜가 정해지면 기본값은 모임 전날 23:59"}
+                . 비우면 기본값, 지나면 자동 마감돼요.
+              </p>
+            </div>
           </div>
           <button type="submit" disabled={pending} className={btnSmallPrimary}>
             {pending ? "저장 중..." : "일정 저장"}
@@ -128,9 +170,15 @@ function presetNotice(monthLabel: string, round: RoundState): { title: string; b
       body: `가고 싶은 맛집을 후보로 올려 주세요. 맛집 투표 시작 ${formatDateTime(round.placeOpensAt)}`,
     };
   }
+  if (round.phase === "closed") {
+    return {
+      title: `${monthLabel} 모임 장소가 정해졌어요`,
+      body: "맛집 투표가 마감됐어요. 결과를 확인해 주세요.",
+    };
+  }
   return {
     title: `${monthLabel} 모임 맛집 투표 시작!`,
-    body: "후보 중 가고 싶은 곳을 골라 주세요.",
+    body: `후보 중 가고 싶은 곳을 골라 주세요.${round.placeDeadline ? ` 마감 ${formatDateTime(round.placeDeadline)}` : ""}`,
   };
 }
 

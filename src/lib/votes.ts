@@ -25,13 +25,15 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 //  date     : 날짜 투표 중
 //  nominate : 날짜 확정, 맛집 추천 받는 중 (투표는 아직)
 //  place    : 맛집 투표 중 (추천도 계속 가능)
+//  closed   : 맛집 투표 마감 (기한이 지났거나 운영진이 마감). 결과만 보여 준다
 //  ended    : 지난 달. 결과만 보여 준다
-export type Phase = "date" | "nominate" | "place" | "ended";
+export type Phase = "date" | "nominate" | "place" | "closed" | "ended";
 
 export const PHASE_LABEL: Record<Phase, string> = {
   date: "날짜 투표 중",
   nominate: "맛집 추천 중",
   place: "맛집 투표 중",
+  closed: "맛집 투표 마감",
   ended: "지난 모임",
 };
 
@@ -40,9 +42,12 @@ export type RoundState = {
   dateDeadline: string; // ISO. 날짜 투표 마감 예정 시각
   dateClosedAt: string | null; // ISO. 실제 마감된 시각 (전원 응답 또는 관리자)
   placeOpensAt: string; // ISO. 맛집 투표 시작 시각 (추천 마감)
+  placeDeadline: string | null; // ISO. 맛집 투표 마감 예정 시각. null 이면 달이 끝날 때까지
+  placeClosedAt: string | null; // ISO. 운영진이 수동 마감한 시각
   nominationDays: number;
   hasCustomDeadline: boolean;
   hasCustomOpensAt: boolean;
+  hasCustomPlaceDeadline: boolean;
 };
 
 // 기본 마감: 모임 전달 말일 23:59:59 (한국 시간) = 모임 달 1일 0시 직전
@@ -51,10 +56,46 @@ export function defaultDateDeadline(month: string): Date {
   return new Date(Date.UTC(y, m - 1, 1, 0, 0, 0) - KST_OFFSET_MS - 1000);
 }
 
+// 기본 맛집 투표 마감: 모임 날짜 전날 23:59:59 (한국 시간)
+export function defaultPlaceDeadline(meetingDate: string): Date {
+  const [y, m, d] = meetingDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0) - KST_OFFSET_MS - 1000);
+}
+
+// 날짜 투표의 최다 득표일. 시간대 표가 있으면 (날짜, 시간대) 묶음으로 세고, 동률이면 빠른 날.
+// loadVoteSummary 의 leaders[0].date 와 같은 값이 나오도록 같은 규칙을 쓴다.
+export function meetingDateOf(votes: { user_id: string; date: string; slot: VoteSlot | null }[]): string | null {
+  const hasSlots = votes.some((v) => v.slot !== null);
+  const voters = new Map<string, Set<string>>(); // "date|slot" → 회원 id
+  for (const v of votes) {
+    const key = hasSlots ? `${v.date}|${v.slot ?? ""}` : v.date;
+    if (hasSlots && v.slot === null) continue; // 시간대 표가 있는 달의 옛 표는 순위에 안 들어간다
+    const set = voters.get(key) ?? new Set<string>();
+    set.add(v.user_id);
+    voters.set(key, set);
+  }
+  let topDate: string | null = null;
+  let top = 0;
+  for (const [key, set] of voters) {
+    const date = key.slice(0, 10);
+    if (set.size > top || (set.size === top && topDate !== null && date < topDate)) {
+      top = set.size;
+      topDate = date;
+    }
+  }
+  return topDate;
+}
+
+export async function loadMeetingDate(supabase: Client, month: string): Promise<string | null> {
+  const { data } = await supabase.from("votes").select("user_id, date, slot").eq("month", month);
+  return meetingDateOf(data ?? []);
+}
+
 export function computeRound(
   round: VoteRound | null,
   month: string,
   currentMonth: string,
+  meetingDate: string | null = null, // 최다 득표일. 기본 맛집 투표 마감을 정하는 데 쓴다
   nowMs = Date.now(),
 ): RoundState {
   const dateDeadline = round?.date_deadline ? new Date(round.date_deadline) : defaultDateDeadline(month);
@@ -65,10 +106,20 @@ export function computeRound(
     ? new Date(round.place_vote_opens_at)
     : new Date(closeTime.getTime() + nominationDays * DAY_MS);
 
+  // 맛집 투표 마감: 직접 정한 값 > 모임 전날 23:59 (투표 시작보다 뒤일 때만) > 없음
+  let placeDeadline: Date | null = null;
+  if (round?.place_deadline) placeDeadline = new Date(round.place_deadline);
+  else if (meetingDate) {
+    const d = defaultPlaceDeadline(meetingDate);
+    if (d.getTime() > placeOpens.getTime()) placeDeadline = d;
+  }
+  const placeClosedAt = round?.place_closed_at ? new Date(round.place_closed_at) : null;
+
   let phase: Phase;
   if (month < currentMonth) phase = "ended";
   else if (closedAt === null && nowMs < dateDeadline.getTime()) phase = "date";
   else if (nowMs < placeOpens.getTime()) phase = "nominate";
+  else if (placeClosedAt !== null || (placeDeadline !== null && nowMs >= placeDeadline.getTime())) phase = "closed";
   else phase = "place";
 
   return {
@@ -76,9 +127,12 @@ export function computeRound(
     dateDeadline: dateDeadline.toISOString(),
     dateClosedAt: closedAt?.toISOString() ?? null,
     placeOpensAt: placeOpens.toISOString(),
+    placeDeadline: placeDeadline?.toISOString() ?? null,
+    placeClosedAt: placeClosedAt?.toISOString() ?? null,
     nominationDays,
     hasCustomDeadline: !!round?.date_deadline,
     hasCustomOpensAt: !!round?.place_vote_opens_at,
+    hasCustomPlaceDeadline: !!round?.place_deadline,
   };
 }
 
@@ -95,21 +149,11 @@ export async function loadRound(supabase: Client, month: string): Promise<VoteRo
 export async function defaultVoteMonth(supabase: Client, currentMonth: string, today: string): Promise<string> {
   const [roundRes, voteRes] = await Promise.all([
     supabase.from("vote_rounds").select("*").eq("month", currentMonth).maybeSingle(),
-    supabase.from("votes").select("date").eq("month", currentMonth),
+    supabase.from("votes").select("user_id, date, slot").eq("month", currentMonth),
   ]);
   const next = addMonths(currentMonth, 1);
-  if (computeRound(roundRes.data ?? null, currentMonth, currentMonth).phase === "date") return currentMonth;
-
-  const counts = new Map<string, number>();
-  for (const v of voteRes.data ?? []) counts.set(v.date, (counts.get(v.date) ?? 0) + 1);
-  let topDate: string | null = null;
-  let top = 0;
-  for (const [date, n] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
-    if (n > top) {
-      top = n;
-      topDate = date;
-    }
-  }
+  const topDate = meetingDateOf(voteRes.data ?? []);
+  if (computeRound(roundRes.data ?? null, currentMonth, currentMonth, topDate).phase === "date") return currentMonth;
   return topDate !== null && topDate >= today ? currentMonth : next;
 }
 
@@ -322,7 +366,7 @@ export async function loadVoteSummary(
   return {
     data: {
       month,
-      round: computeRound(roundRes.data ?? null, month, currentMonth),
+      round: computeRound(roundRes.data ?? null, month, currentMonth, leaders[0]?.date ?? null),
       candidates,
       tally,
       hasSlots,

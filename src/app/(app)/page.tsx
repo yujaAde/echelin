@@ -5,6 +5,7 @@ import { NotifyCard } from "@/components/NotifyCard";
 import { btnPrimary, btnSecondary, listBox } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { formatMonth, monthOf, todayKST } from "@/lib/calendar";
+import { formatDateTime } from "@/lib/posts";
 import { createClient } from "@/lib/supabase/server";
 import { defaultVoteMonth, leaderLabel, loadVoteSummary, type VoteSummary } from "@/lib/votes";
 
@@ -123,8 +124,10 @@ function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
 
   // 2) 날짜 확정 → 맛집 추천 / 투표
   const voting = round.phase === "place";
+  const closed = round.phase === "closed";
   const topPlaces = s.places.slice(0, 3).filter((p) => p.voters.length > 0);
   const myPlaceDone = s.myPlaceVotes.length > 0;
+  const winners = s.places.filter((p) => p.voters.length > 0 && p.voters.length === s.placeTopCount);
 
   return (
     <div className="space-y-5">
@@ -134,13 +137,21 @@ function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
           {leaders.length > 0 ? `${dateLabel}로 정해졌어요` : "날짜 투표가 끝났어요"}
         </h1>
         <p className="text-sm text-ink-soft">
-          {voting
-            ? `어디 갈지 투표 중이에요. 후보 ${s.places.length}곳, ${s.placeParticipantCount}명 투표.`
-            : `맛집 추천을 받고 있어요. 지금까지 ${s.places.length}곳.`}
+          {closed
+            ? winners.length === 0
+              ? "맛집 투표가 마감됐지만 아무도 고르지 않았어요."
+              : winners.length === 1
+                ? `맛집 투표 마감. ${winners[0].name}에서 만나요!`
+                : `맛집 투표 마감. ${winners.map((p) => p.name).join(", ")} 동률이에요.`
+            : voting
+              ? `어디 갈지 투표 중이에요. 후보 ${s.places.length}곳, ${s.placeParticipantCount}명 투표.${
+                  round.placeDeadline ? ` 마감 ${formatDateTime(round.placeDeadline)}` : ""
+                }`
+              : `맛집 추천을 받고 있어요. 지금까지 ${s.places.length}곳.`}
         </p>
       </div>
 
-      {voting && topPlaces.length > 0 && (
+      {(voting || closed) && topPlaces.length > 0 && (
         <ol className="flex flex-wrap gap-2">
           {topPlaces.map((p) => (
             <li
@@ -157,8 +168,8 @@ function Hero({ nickname, s }: { nickname: string; s: VoteSummary }) {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Link href={voteHref} className={voting && myPlaceDone ? btnSecondary : btnPrimary}>
-          {voting ? (myPlaceDone ? "내 맛집 투표 바꾸기" : "맛집 고르기") : "맛집 추천하기"}
+        <Link href={voteHref} className={closed || (voting && myPlaceDone) ? btnSecondary : btnPrimary}>
+          {closed ? "결과 보기" : voting ? (myPlaceDone ? "내 맛집 투표 바꾸기" : "맛집 고르기") : "맛집 추천하기"}
         </Link>
         {voting && (
           <span className="text-sm text-ink-soft">

@@ -84,7 +84,7 @@ async function VotesBody({
         </div>
         <PhaseStrip s={s} />
         {phase !== "ended" && <ShareButton month={month} monthLabel={formatMonth(month)} phase={phase} />}
-        {phase !== "ended" && <NotifyCard compact />}
+        {phase !== "ended" && phase !== "closed" && <NotifyCard compact />}
         {isAdmin && phase !== "ended" && (
           <RoundAdmin month={month} monthLabel={formatMonth(month)} round={s.round} pushSubscribers={pushSubscribers} />
         )}
@@ -107,14 +107,15 @@ async function VotesBody({
 
 // 지금 어느 단계인지, 다음 단계는 언제인지
 function PhaseStrip({ s }: { s: VoteSummary }) {
-  const { round, leaders } = s;
+  const { round, leaders, places, placeTopCount } = s;
   const meetingDay = leaders.length > 0 ? leaders.map(leaderLabel).join(", ") : null;
+  const topPlaces = placeTopCount > 0 ? places.filter((p) => p.voters.length === placeTopCount) : [];
   const steps: { key: typeof round.phase; label: string }[] = [
     { key: "date", label: "날짜 투표" },
     { key: "nominate", label: "맛집 추천" },
     { key: "place", label: "맛집 투표" },
   ];
-  const order = ["date", "nominate", "place", "ended"];
+  const order = ["date", "nominate", "place", "closed", "ended"];
   const idx = order.indexOf(round.phase);
 
   let note: string;
@@ -123,7 +124,17 @@ function PhaseStrip({ s }: { s: VoteSummary }) {
   } else if (round.phase === "nominate") {
     note = `${meetingDay ? `${meetingDay} 모임. ` : ""}맛집 투표 시작 ${formatDateTime(round.placeOpensAt)}`;
   } else if (round.phase === "place") {
-    note = `${meetingDay ? `${meetingDay} 모임. ` : ""}추천은 계속 받아요. 추천하면 바로 후보에 들어갑니다.`;
+    note = `${meetingDay ? `${meetingDay} 모임. ` : ""}${
+      round.placeDeadline ? `마감 ${formatDateTime(round.placeDeadline)}. ` : ""
+    }추천은 계속 받아요. 추천하면 바로 후보에 들어갑니다.`;
+  } else if (round.phase === "closed") {
+    const result =
+      topPlaces.length === 0
+        ? "아무도 맛집을 고르지 않았어요."
+        : topPlaces.length === 1
+          ? `${topPlaces[0].name}에서 만나요.`
+          : `${topPlaces.map((p) => p.name).join(", ")} 동률이에요.`;
+    note = `${meetingDay ? `${meetingDay} 모임. ` : ""}맛집 투표가 마감됐어요. ${result}`;
   } else {
     note = "지난 모임이라 결과만 볼 수 있어요.";
   }
@@ -151,8 +162,10 @@ function PhaseStrip({ s }: { s: VoteSummary }) {
             </li>
           );
         })}
-        {round.phase === "ended" && (
-          <li className="rounded-md bg-surface-muted px-2 py-1 font-medium text-ink-soft">{PHASE_LABEL.ended}</li>
+        {(round.phase === "closed" || round.phase === "ended") && (
+          <li className="rounded-md bg-surface-muted px-2 py-1 font-medium text-ink-soft">
+            {PHASE_LABEL[round.phase]}
+          </li>
         )}
       </ol>
       <p className="text-sm text-ink-soft">{note}</p>
@@ -308,7 +321,7 @@ function PlaceSection({
     month,
   } = s;
   const voting = round.phase === "place";
-  const locked = round.phase === "ended";
+  const locked = round.phase === "ended" || round.phase === "closed";
 
   const candidateList = (
     <PlaceVoteForm
@@ -320,6 +333,7 @@ function PlaceSection({
       isAdmin={isAdmin}
       voting={voting}
       locked={locked}
+      showVotes={round.phase !== "nominate"}
     />
   );
   const nominate = !locked && (

@@ -17,6 +17,7 @@ import {
   computeRound,
   isSlot,
   kstInputToIso,
+  loadMeetingDate,
   loadRound,
   loadVoteSummary,
   MAX_PLACE_VOTES,
@@ -42,8 +43,8 @@ async function currentPhase(
   supabase: Awaited<ReturnType<typeof createClient>>,
   month: string,
 ): Promise<Phase> {
-  const round = await loadRound(supabase, month);
-  return computeRound(round, month, monthOf(todayKST())).phase;
+  const [round, meetingDate] = await Promise.all([loadRound(supabase, month), loadMeetingDate(supabase, month)]);
+  return computeRound(round, month, monthOf(todayKST()), meetingDate).phase;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +158,7 @@ export async function nominatePlace(
   const supabase = await createClient();
   const phase = await currentPhase(supabase, month);
   if (phase === "date") return { error: "날짜 투표가 끝난 뒤에 추천할 수 있어요." };
+  if (phase === "closed") return { error: "맛집 투표가 마감돼 더 추천할 수 없어요." };
   if (phase === "ended") return { error: "지난 달에는 추천할 수 없어요." };
 
   const { data: restaurant } = await supabase
@@ -205,6 +207,7 @@ export async function nominateNewPlace(
   const supabase = await createClient();
   const phase = await currentPhase(supabase, month);
   if (phase === "date") return { error: "날짜 투표가 끝난 뒤에 추천할 수 있어요." };
+  if (phase === "closed") return { error: "맛집 투표가 마감돼 더 추천할 수 없어요." };
   if (phase === "ended") return { error: "지난 달에는 추천할 수 없어요." };
 
   // 이미 저장된 곳이면 그 맛집을 그대로 후보로 올린다
@@ -302,6 +305,7 @@ export async function nominateManualPlace(
   const supabase = await createClient();
   const phase = await currentPhase(supabase, month);
   if (phase === "date") return { error: "날짜 투표가 끝난 뒤에 추천할 수 있어요." };
+  if (phase === "closed") return { error: "맛집 투표가 마감돼 더 추천할 수 없어요." };
   if (phase === "ended") return { error: "지난 달에는 추천할 수 없어요." };
 
   // 같은 이름이 이미 저장돼 있으면 그 맛집을 그대로 후보로 올린다 (대소문자·공백 무시)
@@ -383,9 +387,9 @@ export async function removeNomination(formData: FormData): Promise<Result> {
 
   const isAdmin = profile.role === "admin";
   if (nomination.nominated_by !== user.id && !isAdmin) return { error: "내가 올린 후보만 뺄 수 있어요." };
-  if ((await currentPhase(supabase, nomination.month)) === "ended") {
-    return { error: "지난 달 후보는 바꿀 수 없어요." };
-  }
+  const nominationPhase = await currentPhase(supabase, nomination.month);
+  if (nominationPhase === "ended") return { error: "지난 달 후보는 바꿀 수 없어요." };
+  if (nominationPhase === "closed") return { error: "맛집 투표가 마감돼 후보를 바꿀 수 없어요." };
 
   const { count } = await supabase
     .from("place_votes")
@@ -423,6 +427,7 @@ export async function savePlaceVotes(
 
   const supabase = await createClient();
   const phase = await currentPhase(supabase, month);
+  if (phase === "closed") return { error: "맛집 투표가 마감됐어요. 화면을 새로고침해 주세요." };
   if (phase !== "place") return { error: "지금은 맛집 투표 기간이 아니에요." };
 
   const picked = [
@@ -496,6 +501,46 @@ export async function reopenDateVote(formData: FormData): Promise<Result> {
     month,
     date_closed_at: null,
     date_deadline: deadline,
+    place_closed_at: null, // 날짜가 바뀔 수 있으니 맛집 투표 수동 마감도 푼다
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return { error: `다시 열지 못했습니다. (${error.message})` };
+  refresh();
+  return {};
+}
+
+export async function closePlaceVoteNow(formData: FormData): Promise<Result> {
+  await requireAdmin();
+  const month = text(formData, "month");
+  if (!isMonthString(month)) return { error: "잘못된 월입니다." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("vote_rounds")
+    .upsert({ month, place_closed_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  if (error) return { error: `마감하지 못했습니다. (${error.message})` };
+  refresh();
+  return {};
+}
+
+export async function reopenPlaceVote(formData: FormData): Promise<Result> {
+  await requireAdmin();
+  const month = text(formData, "month");
+  if (!isMonthString(month)) return { error: "잘못된 월입니다." };
+
+  const supabase = await createClient();
+  const [round, meetingDate] = await Promise.all([loadRound(supabase, month), loadMeetingDate(supabase, month)]);
+  const state = computeRound(round, month, monthOf(todayKST()), meetingDate);
+  // 기한이 이미 지났으면 3일 뒤로 늘려 다시 받는다
+  const deadline =
+    state.placeDeadline === null || new Date(state.placeDeadline).getTime() > Date.now()
+      ? (round?.place_deadline ?? null)
+      : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+  const { error } = await supabase.from("vote_rounds").upsert({
+    month,
+    place_closed_at: null,
+    place_deadline: deadline,
     updated_at: new Date().toISOString(),
   });
   if (error) return { error: `다시 열지 못했습니다. (${error.message})` };
@@ -529,19 +574,42 @@ export async function updateRoundSchedule(
 
   const deadlineRaw = text(formData, "date_deadline");
   const opensRaw = text(formData, "place_vote_opens_at");
+  const placeDeadlineRaw = text(formData, "place_deadline");
   const dateDeadline = deadlineRaw ? kstInputToIso(deadlineRaw) : null;
   const placeOpens = opensRaw ? kstInputToIso(opensRaw) : null;
+  const placeDeadline = placeDeadlineRaw ? kstInputToIso(placeDeadlineRaw) : null;
   if (deadlineRaw && !dateDeadline) return { error: "날짜 투표 마감 시각이 올바르지 않습니다." };
   if (opensRaw && !placeOpens) return { error: "맛집 투표 시작 시각이 올바르지 않습니다." };
+  if (placeDeadlineRaw && !placeDeadline) return { error: "맛집 투표 마감 시각이 올바르지 않습니다." };
   if (dateDeadline && placeOpens && placeOpens < dateDeadline) {
     return { error: "맛집 투표 시작은 날짜 투표 마감 뒤여야 합니다." };
   }
 
   const supabase = await createClient();
+  if (placeDeadline) {
+    // 저장될 값 기준으로 투표 시작 시각을 구해 (비워 두면 기본값) 마감이 그 뒤인지 본다
+    const round = await loadRound(supabase, month);
+    const preview = computeRound(
+      {
+        month,
+        date_deadline: dateDeadline,
+        date_closed_at: round?.date_closed_at ?? null,
+        place_vote_opens_at: placeOpens,
+        place_deadline: null,
+        place_closed_at: null,
+        nomination_days: round?.nomination_days ?? 3,
+        updated_at: "",
+      },
+      month,
+      monthOf(todayKST()),
+    );
+    if (placeDeadline <= preview.placeOpensAt) return { error: "맛집 투표 마감은 맛집 투표 시작 뒤여야 합니다." };
+  }
   const { error } = await supabase.from("vote_rounds").upsert({
     month,
     date_deadline: dateDeadline,
     place_vote_opens_at: placeOpens,
+    place_deadline: placeDeadline,
     updated_at: new Date().toISOString(),
   });
   if (error) return { error: `저장하지 못했습니다. (${error.message})` };

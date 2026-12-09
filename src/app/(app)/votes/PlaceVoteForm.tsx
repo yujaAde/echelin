@@ -18,6 +18,7 @@ export function PlaceVoteForm({
   isAdmin,
   voting,
   locked,
+  showVotes,
 }: {
   month: string;
   places: PlaceCandidate[];
@@ -26,7 +27,8 @@ export function PlaceVoteForm({
   currentUserId: string;
   isAdmin: boolean;
   voting: boolean; // 투표 기간인가 (아니면 추천만)
-  locked: boolean; // 지난 달
+  locked: boolean; // 지난 달이거나 맛집 투표가 마감됨
+  showVotes: boolean; // 득표 결과(표 수, 투표자)를 보여 줄지
 }) {
   const [state, formAction, pending] = useActionState<VoteFormState, FormData>(savePlaceVotes, {});
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelected));
@@ -50,7 +52,7 @@ export function PlaceVoteForm({
   }
 
   const rows = places.map((p) => {
-    const isTop = voting && topCount > 0 && p.voters.length === topCount;
+    const isTop = showVotes && topCount > 0 && p.voters.length === topCount;
     const checked = selected.has(p.restaurantId);
     const canRemove = !locked && (p.nominatedBy === currentUserId || isAdmin);
     const body = (
@@ -60,7 +62,7 @@ export function PlaceVoteForm({
           {p.address && <p className="text-xs text-ink-faint">{p.address}</p>}
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
             <span>추천 {p.nominatorName}</span>
-            {voting && p.voters.length > 0 && <span>{p.voters.join(", ")}</span>}
+            {showVotes && p.voters.length > 0 && <span>{p.voters.join(", ")}</span>}
           </p>
           {/* 투표 중에는 label 안이지만, 링크는 체크박스를 건드리지 않고 새 탭으로 열린다 */}
           <MapLinks
@@ -73,7 +75,7 @@ export function PlaceVoteForm({
           />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {voting && (
+          {showVotes && (
             <span
               className={`inline-block min-w-9 rounded-md px-2 py-0.5 text-center text-xs font-bold ${
                 isTop ? "bg-accent text-on-accent" : "bg-surface-muted text-ink"

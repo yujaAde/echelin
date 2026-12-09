@@ -10,6 +10,7 @@ const MESSAGE: Record<Phase, { text: string; button: string }> = {
   date: { text: "모임 참석 가능일 투표입니다. 갈 수 있는 날을 모두 골라 주세요!", button: "투표하러 가기" },
   nominate: { text: "모임 날짜가 정해졌어요. 가고 싶은 맛집을 추천해 주세요!", button: "맛집 추천하러 가기" },
   place: { text: "모임 맛집 투표입니다. 가고 싶은 곳을 3곳까지 골라 주세요!", button: "맛집 고르러 가기" },
+  closed: { text: "모임 장소가 정해졌어요. 결과를 확인해 주세요!", button: "결과 보기" },
   ended: { text: "모임 투표 결과입니다.", button: "결과 보기" },
 };
 
