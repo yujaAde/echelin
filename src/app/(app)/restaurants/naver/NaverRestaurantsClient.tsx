@@ -4,6 +4,7 @@ import { useActionState, useCallback, useEffect, useRef, useState } from "react"
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { FormMessage } from "@/components/FormMessage";
 import { MapLinks } from "@/components/MapLinks";
+import { Stars } from "@/components/posts/Stars";
 import { btnPrimary, btnSmall, btnSmallDanger, btnSmallPrimary, inputClass, listBox, sectionTitle } from "@/components/ui";
 import { escapeHtml } from "@/lib/kakao";
 import type { NaverPlace } from "@/lib/naver";
@@ -343,6 +344,12 @@ function RestaurantRow({
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-faint">
             <span>{r.creatorName} 저장</span>
             {r.postCount > 0 && <span>후기 {r.postCount}</span>}
+            {r.ratingAvg !== null && (
+              <span className="inline-flex items-center gap-1">
+                <Stars value={r.ratingAvg} />
+                <span>{r.ratingAvg.toFixed(1)} ({r.ratingCount})</span>
+              </span>
+            )}
           </p>
         </button>
         <MapLinks

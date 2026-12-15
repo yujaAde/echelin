@@ -34,7 +34,7 @@ function validatePostFields(board: Board, formData: FormData) {
   }
 
   if (board === "free") {
-    return { title, body: body.trim(), meetingMonth: null, restaurantId: null } as const;
+    return { title, body: body.trim(), meetingMonth: null, restaurantId: null, rating: null } as const;
   }
 
   const isMeeting = formData.get("is_meeting") === "1";
@@ -47,8 +47,14 @@ function validatePostFields(board: Board, formData: FormData) {
   if (restaurantId !== null && !UUID_RE.test(restaurantId)) {
     return { error: "맛집 선택이 올바르지 않습니다." } as const;
   }
+  // 별점은 1~5. "0" 또는 빈값은 별점 없음
+  const ratingRaw = text(formData, "rating");
+  const rating = ratingRaw === "" || ratingRaw === "0" ? null : Number(ratingRaw);
+  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= 5)) {
+    return { error: "별점은 1~5점 중에서 골라 주세요." } as const;
+  }
   const meetingMonth = isMeeting ? meetingMonthRaw : null;
-  return { title, body: body.trim(), meetingMonth, restaurantId } as const;
+  return { title, body: body.trim(), meetingMonth, restaurantId, rating } as const;
 }
 
 export async function createPost(
@@ -81,6 +87,7 @@ export async function createPost(
       body: fields.body,
       meeting_month: fields.meetingMonth,
       restaurant_id: fields.restaurantId,
+      rating: fields.rating,
     })
     .select("id")
     .single();
@@ -128,6 +135,7 @@ export async function updatePost(
       body: fields.body,
       meeting_month: fields.meetingMonth,
       restaurant_id: fields.restaurantId,
+      rating: fields.rating,
     })
     .eq("id", id)
     .select("id");

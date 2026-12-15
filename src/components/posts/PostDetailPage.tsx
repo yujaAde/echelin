@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { deleteComment, deletePost } from "@/app/(app)/posts/actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { CommentForm } from "@/components/posts/CommentForm";
+import { Stars } from "@/components/posts/Stars";
 import { btnSmall, btnSmallDanger, sectionTitle } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { BOARDS, postPath, type Board } from "@/lib/boards";
@@ -70,6 +71,7 @@ async function PostDetail({ board, params }: { board: Board; params: Params }) {
             </span>
           )}
           <h1 className="text-2xl font-semibold leading-snug text-ink">{post.title}</h1>
+          {board === "review" && post.rating !== null && <Stars value={post.rating} size="md" showNumber />}
           <p className="flex flex-wrap gap-x-3 text-sm text-ink-faint">
             <span className="text-ink-soft">{displayName(names, post.author_id)}</span>
             <span>{formatDateTime(post.created_at)}</span>

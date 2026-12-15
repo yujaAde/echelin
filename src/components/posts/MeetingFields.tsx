@@ -1,19 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { StarPicker } from "@/components/posts/StarPicker";
 import { inputClass, labelClass } from "@/components/ui";
 
-// 후기 작성·수정 폼의 "모임 후기" 표시와 모임 월·맛집 입력
+// 후기 작성·수정 폼의 "모임 후기" 표시와 모임 월·맛집·별점 입력
 export function MeetingFields({
   defaultMonth,
   defaultIsMeeting,
   restaurants,
   defaultRestaurantId,
+  defaultRating = null,
 }: {
   defaultMonth: string;
   defaultIsMeeting: boolean;
   restaurants: { id: string; name: string }[];
   defaultRestaurantId?: string | null;
+  defaultRating?: number | null;
 }) {
   const [isMeeting, setIsMeeting] = useState(defaultIsMeeting);
 
@@ -64,6 +67,11 @@ export function MeetingFields({
             </select>
           </div>
         )}
+      </div>
+
+      <div className="space-y-1.5">
+        <span className={labelClass}>별점</span>
+        <StarPicker defaultValue={defaultRating} />
       </div>
     </div>
   );

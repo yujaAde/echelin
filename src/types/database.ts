@@ -95,6 +95,7 @@ export type Post = {
   restaurant_id: string | null;
   meeting_month: string | null; // YYYY-MM. 후기('review')는 필수, 자유글은 null
   board: "review" | "free";
+  rating: number | null; // 후기 별점 1~5. null: 없음
   created_at: string;
 };
 
@@ -257,6 +258,7 @@ export type Database = {
           restaurant_id?: string | null;
           meeting_month?: string | null;
           board?: "review" | "free";
+          rating?: number | null;
           created_at?: string;
         };
         Update: {
@@ -264,6 +266,7 @@ export type Database = {
           body?: string;
           restaurant_id?: string | null;
           meeting_month?: string | null;
+          rating?: number | null;
         };
         Relationships: [];
       };

@@ -34,6 +34,7 @@ export function EditPostForm({
           defaultIsMeeting={post.meeting_month !== null}
           restaurants={restaurants}
           defaultRestaurantId={post.restaurant_id}
+          defaultRating={post.rating}
         />
       )}
 

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Stars } from "@/components/posts/Stars";
 import { btnPrimary, listBox, pageTitle } from "@/components/ui";
 import { requireApproved } from "@/lib/auth";
 import { BOARDS, isReviewView, postPath, type Board, type ReviewView } from "@/lib/boards";
@@ -69,7 +70,7 @@ async function PostList({ board, view }: { board: Board; view: ReviewView }) {
 
   let query = supabase
     .from("posts")
-    .select("id, author_id, title, meeting_month, restaurant_id, created_at")
+    .select("id, author_id, title, meeting_month, restaurant_id, rating, created_at")
     .eq("board", board);
   if (board === "review" && view === "meeting") {
     query = query.not("meeting_month", "is", null);
@@ -149,6 +150,7 @@ async function PostList({ board, view }: { board: Board; view: ReviewView }) {
                     {place && (
                       <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-ink-soft">{place}</span>
                     )}
+                    {p.rating !== null && <Stars value={p.rating} />}
                   </p>
                 )}
                 <p className="truncate font-semibold text-ink">{p.title}</p>
